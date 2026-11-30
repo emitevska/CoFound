@@ -1,12 +1,30 @@
 import streamlit as st
 import pandas as pd
 import math
+import sqlite3
+import importlib.util
 
 from pathlib import Path
 from html import escape
 
-import matching
+import database
 
+# Load the local matching engine directly from source.
+matching_path = Path(__file__).resolve().with_name("matching.py")
+
+matching_spec = importlib.util.spec_from_file_location(
+    "cofound_matching_engine",
+    matching_path
+)
+
+matching = importlib.util.module_from_spec(matching_spec)
+
+source = matching_path.read_text(encoding="utf-8-sig")
+
+exec(
+    compile(source, str(matching_path), "exec"),
+    matching.__dict__
+)
 
 # ==========================================
 # 1. APPLICATION CONFIGURATION
@@ -20,12 +38,8 @@ st.set_page_config(
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-
 ASSETS_DIR = BASE_DIR / "assets"
 DATA_DIR = BASE_DIR / "data"
-
-USERS_FILE = DATA_DIR / "user_profiles.csv"
-PROJECTS_FILE = DATA_DIR / "projects.csv"
 
 CSS_FILE = ASSETS_DIR / "styles.css"
 LOGO_FILE = ASSETS_DIR / "logo.svg"
@@ -36,26 +50,21 @@ LOGO_FILE = ASSETS_DIR / "logo.svg"
 # ==========================================
 
 def load_css():
-
     with open(CSS_FILE, encoding="utf-8") as file:
-
-        st.html(
-            f"<style>{file.read()}</style>"
-        )
+        st.html(f"<style>{file.read()}</style>")
 
 
 load_css()
 
 
 # ==========================================
-# 3. LOAD AND REFRESH DATA
+# 3. LOAD AND REFRESH DATA FROM SQLITE
 # ==========================================
 
-users = pd.read_csv(USERS_FILE)
-projects = pd.read_csv(PROJECTS_FILE)
+database.initialize_database()
 
-matching.users = users.copy()
-matching.projects = projects.copy()
+users = database.load_users()
+projects = database.load_projects()
 
 
 # ==========================================
@@ -72,16 +81,11 @@ ROLES = [
     "Cybersecurity / DevOps"
 ]
 
-# Internal values remain unchanged so that
-# the existing AI algorithm works correctly.
-
 EXPERIENCE_LEVELS = [
     "Beginner",
     "Intermediate",
     "Advanced"
 ]
-
-# Experience labels displayed in the interface.
 
 EXPERIENCE_LABELS = {
     "Beginner": "0–1 years",
@@ -89,8 +93,6 @@ EXPERIENCE_LABELS = {
     "Advanced": "5+ years",
     "All levels": "All experience ranges"
 }
-
-# Minimum years represented by each category.
 
 MINIMUM_EXPERIENCE = {
     "Beginner": "0 years",
@@ -100,12 +102,10 @@ MINIMUM_EXPERIENCE = {
 
 
 def experience_label(value):
-
     return EXPERIENCE_LABELS.get(value, value)
 
 
 def minimum_experience_label(value):
-
     return MINIMUM_EXPERIENCE.get(value, value)
 
 
@@ -167,13 +167,11 @@ PROJECT_ICONS = {
     "Finance": "↗"
 }
 
-
 # Collect available skills.
 
 available_skills = set()
 
 for value in users["skills"].dropna():
-
     available_skills.update(
         skill.strip()
         for skill in str(value).split(",")
@@ -181,17 +179,13 @@ for value in users["skills"].dropna():
     )
 
 for value in projects["required_skills"].dropna():
-
     available_skills.update(
         skill.strip()
         for skill in str(value).split(",")
         if skill.strip()
     )
 
-SKILLS = sorted(
-    available_skills,
-    key=str.lower
-)
+SKILLS = sorted(available_skills, key=str.lower)
 
 
 # ==========================================
@@ -209,20 +203,15 @@ if "recommendation_project" not in st.session_state:
 
 
 def navigate(page):
-
     st.session_state.page = page
 
 
 def open_matching(project_id):
-
     st.session_state.selected_project = project_id
     st.session_state.recommendation_project = None
     st.session_state.page = "AI Matching"
 
-    st.session_state.pop(
-        "matching_selector",
-        None
-    )
+    st.session_state.pop("matching_selector", None)
 
 
 # ==========================================
@@ -230,7 +219,6 @@ def open_matching(project_id):
 # ==========================================
 
 def safe(value):
-
     if pd.isna(value):
         return ""
 
@@ -238,7 +226,6 @@ def safe(value):
 
 
 def get_initials(name):
-
     words = str(name).strip().split()
 
     if not words:
@@ -250,37 +237,16 @@ def get_initials(name):
     )
 
 
-def generate_id(dataframe, column, prefix):
-
-    numbers = []
-
-    for value in dataframe[column]:
-
-        value = str(value)
-
-        if value.startswith(prefix):
-
-            number = value[len(prefix):]
-
-            if number.isdigit():
-                numbers.append(int(number))
-
-    return f"{prefix}{max(numbers, default=0) + 1:03d}"
-
-
 def combine_skills(selected, custom):
-
     result = {}
 
     for skill in selected:
-
         skill = skill.strip()
 
         if skill:
             result[skill.lower()] = skill
 
     for skill in custom.split(","):
-
         skill = skill.strip()
 
         if skill:
@@ -289,52 +255,16 @@ def combine_skills(selected, custom):
     return ", ".join(result.values())
 
 
+# Save profiles directly to SQLite.
+
 def save_user(profile):
+    return database.save_user(profile)
 
-    current_users = pd.read_csv(USERS_FILE)
 
-    profile["user_id"] = generate_id(
-        current_users,
-        "user_id",
-        "U"
-    )
-
-    updated_users = pd.concat(
-        [
-            current_users,
-            pd.DataFrame([profile])
-        ],
-        ignore_index=True
-    )
-
-    updated_users.to_csv(
-        USERS_FILE,
-        index=False
-    )
-
+# Save projects directly to SQLite.
 
 def save_project(project):
-
-    current_projects = pd.read_csv(PROJECTS_FILE)
-
-    project["project_id"] = generate_id(
-        current_projects,
-        "project_id",
-        "P"
-    )
-
-    updated_projects = pd.concat(
-        [
-            current_projects,
-            pd.DataFrame([project])
-        ],
-        ignore_index=True
-    )
-
-    updated_projects.to_csv(
-        PROJECTS_FILE,
-        index=False
-    )
+    return database.save_project(project)
 
 
 # ==========================================
@@ -342,12 +272,10 @@ def save_project(project):
 # ==========================================
 
 def render_html(content):
-
     st.html(content)
 
 
 def page_header(section, title, description):
-
     render_html(f"""
     <div class="page-eyebrow">
         WORKSPACE / {safe(section)}
@@ -362,7 +290,6 @@ def page_header(section, title, description):
 
 
 def skill_tags(skills, style=""):
-
     if pd.isna(skills):
         return ""
 
@@ -382,7 +309,6 @@ def skill_tags(skills, style=""):
 
 
 def stat_card(icon, value, label):
-
     render_html(f"""
     <div class="stat-card">
 
@@ -403,7 +329,6 @@ def stat_card(icon, value, label):
 
 
 def project_card(project):
-
     icon = PROJECT_ICONS.get(
         project["category"],
         "◇"
@@ -467,7 +392,6 @@ def project_card(project):
 
 
 def profile_card(user):
-
     initials = get_initials(user["name"])
 
     experience = experience_label(
@@ -520,7 +444,6 @@ def profile_card(user):
 
 
 def empty_state(title, description):
-
     render_html(f"""
     <div class="empty-state">
 
@@ -540,12 +463,7 @@ def empty_state(title, description):
     """)
 
 
-def recommendation_card(
-    candidate,
-    rank,
-    required_skills
-):
-
+def recommendation_card(candidate, rank, required_skills):
     score = max(
         0.0,
         min(100.0, float(candidate["match_score"]))
@@ -573,14 +491,11 @@ def recommendation_card(
     )
 
     if missing_skills:
-
         missing_html = skill_tags(
             ", ".join(missing_skills),
             "missing"
         )
-
     else:
-
         missing_html = """
         <div class="profile-meta">
             No missing required skills
@@ -700,7 +615,6 @@ with st.sidebar:
     ]
 
     for page_name, icon in navigation_items:
-
         active = st.session_state.page == page_name
 
         st.button(
@@ -713,12 +627,10 @@ with st.sidebar:
             args=(page_name,)
         )
 
- 
 
 page = st.session_state.page
 
 if "success_message" in st.session_state:
-
     st.success(
         st.session_state.pop("success_message")
     )
@@ -760,7 +672,6 @@ if page == "Overview":
     col1, col2, col3 = st.columns([1, 1, 2])
 
     with col1:
-
         st.button(
             "Find collaborators",
             icon=":material/auto_awesome:",
@@ -771,7 +682,6 @@ if page == "Overview":
         )
 
     with col2:
-
         st.button(
             "Explore projects",
             icon=":material/arrow_forward:",
@@ -785,7 +695,6 @@ if page == "Overview":
     col1, col2, col3, col4 = st.columns(4)
 
     with col1:
-
         stat_card(
             "♙",
             len(users),
@@ -793,7 +702,6 @@ if page == "Overview":
         )
 
     with col2:
-
         stat_card(
             "▦",
             len(projects),
@@ -801,7 +709,6 @@ if page == "Overview":
         )
 
     with col3:
-
         stat_card(
             "◇",
             users["preferred_role"].nunique(),
@@ -809,7 +716,6 @@ if page == "Overview":
         )
 
     with col4:
-
         stat_card(
             "✦",
             f"{len(users) * len(projects):,}",
@@ -821,7 +727,6 @@ if page == "Overview":
     left, right = st.columns([4, 1])
 
     with left:
-
         st.header("Featured projects")
 
         st.caption(
@@ -830,7 +735,6 @@ if page == "Overview":
         )
 
     with right:
-
         st.button(
             "View all projects",
             width="stretch",
@@ -843,9 +747,7 @@ if page == "Overview":
     for i, (_, project) in enumerate(
         projects.head(3).iterrows()
     ):
-
         with columns[i]:
-
             project_card(project)
 
             st.button(
@@ -884,9 +786,7 @@ if page == "Overview":
     ]
 
     for i, (number, title, description) in enumerate(steps):
-
         with columns[i]:
-
             render_html(f"""
             <div class="content-card">
 
@@ -912,9 +812,7 @@ if page == "Overview":
     col1, col2 = st.columns(2)
 
     with col1:
-
         with st.container(border=True):
-
             st.subheader("Professional roles")
 
             st.bar_chart(
@@ -924,9 +822,7 @@ if page == "Overview":
             )
 
     with col2:
-
         with st.container(border=True):
-
             st.subheader("Years of experience")
 
             experience_counts = (
@@ -981,21 +877,18 @@ elif page == "Community":
         col1, col2, col3 = st.columns([2, 1, 1])
 
         with col1:
-
             search = st.text_input(
                 "Search collaborators",
                 placeholder="Search by name or skill..."
             )
 
         with col2:
-
             selected_role = st.selectbox(
                 "Professional role",
                 ["All roles"] + ROLES
             )
 
         with col3:
-
             selected_experience = st.selectbox(
                 "Years of experience",
                 ["All levels"] + EXPERIENCE_LEVELS,
@@ -1005,7 +898,6 @@ elif page == "Community":
         filtered_users = users.copy()
 
         if search.strip():
-
             filtered_users = filtered_users[
                 filtered_users["name"].str.contains(
                     search.strip(),
@@ -1023,14 +915,12 @@ elif page == "Community":
             ]
 
         if selected_role != "All roles":
-
             filtered_users = filtered_users[
                 filtered_users["preferred_role"]
                 == selected_role
             ]
 
         if selected_experience != "All levels":
-
             filtered_users = filtered_users[
                 filtered_users["experience"]
                 == selected_experience
@@ -1041,14 +931,12 @@ elif page == "Community":
         )
 
         if filtered_users.empty:
-
             empty_state(
                 "No collaborators found",
                 "Try another search or change your filters."
             )
 
         else:
-
             profiles_per_page = 12
 
             total_pages = max(
@@ -1085,11 +973,8 @@ elif page == "Community":
             for i, (_, user) in enumerate(
                 visible_users.iterrows()
             ):
-
                 with columns[i % 3]:
-
                     profile_card(user)
-
                     st.write("")
 
     # --------------------------------------
@@ -1177,8 +1062,8 @@ elif page == "Community":
 
             st.caption(
                 "Use demonstration information only. "
-                "This prototype does not provide "
-                "private user accounts."
+                "Private user accounts are currently "
+                "under development."
             )
 
             submitted = st.form_submit_button(
@@ -1195,25 +1080,21 @@ elif page == "Community":
                 )
 
                 if not name.strip():
-
                     st.error(
                         "Please enter a display name."
                     )
 
                 elif not skills:
-
                     st.error(
                         "Please enter at least one skill."
                     )
 
                 elif not interests:
-
                     st.error(
                         "Please select at least one interest."
                     )
 
                 elif not preferred_types:
-
                     st.error(
                         "Please select at least one "
                         "preferred project category."
@@ -1236,7 +1117,6 @@ elif page == "Community":
                     }
 
                     try:
-
                         save_user(profile)
 
                         st.session_state.success_message = (
@@ -1246,8 +1126,7 @@ elif page == "Community":
 
                         st.rerun()
 
-                    except OSError as error:
-
+                    except (OSError, sqlite3.Error) as error:
                         st.error(
                             f"Unable to save profile: {error}"
                         )
@@ -1280,14 +1159,12 @@ elif page == "Projects":
         col1, col2 = st.columns([2, 1])
 
         with col1:
-
             search = st.text_input(
                 "Search projects",
                 placeholder="Search by title or description..."
             )
 
         with col2:
-
             category_filter = st.selectbox(
                 "Category",
                 ["All categories"] + sorted(
@@ -1301,7 +1178,6 @@ elif page == "Projects":
         filtered_projects = projects.copy()
 
         if search.strip():
-
             filtered_projects = filtered_projects[
                 filtered_projects["title"].str.contains(
                     search.strip(),
@@ -1319,7 +1195,6 @@ elif page == "Projects":
             ]
 
         if category_filter != "All categories":
-
             filtered_projects = filtered_projects[
                 filtered_projects["category"]
                 == category_filter
@@ -1330,7 +1205,6 @@ elif page == "Projects":
         )
 
         if filtered_projects.empty:
-
             empty_state(
                 "No projects found",
                 "Try another search or choose "
@@ -1338,13 +1212,11 @@ elif page == "Projects":
             )
 
         else:
-
             columns = st.columns(3)
 
             for i, (_, project) in enumerate(
                 filtered_projects.iterrows()
             ):
-
                 with columns[i % 3]:
 
                     project_card(project)
@@ -1461,20 +1333,17 @@ elif page == "Projects":
                 )
 
                 if not title.strip():
-
                     st.error(
                         "Please enter a project title."
                     )
 
                 elif len(description.strip()) < 10:
-
                     st.error(
                         "Please provide a description "
                         "of at least 10 characters."
                     )
 
                 elif not required_skills:
-
                     st.error(
                         "Please enter at least one "
                         "required skill."
@@ -1497,7 +1366,6 @@ elif page == "Projects":
                     }
 
                     try:
-
                         save_project(project)
 
                         st.session_state.success_message = (
@@ -1511,8 +1379,7 @@ elif page == "Projects":
 
                         st.rerun()
 
-                    except OSError as error:
-
+                    except (OSError, sqlite3.Error) as error:
                         st.error(
                             f"Unable to save project: {error}"
                         )
@@ -1557,7 +1424,6 @@ elif page == "AI Matching":
         default_index = 0
 
         if previous_selection in project_ids:
-
             default_index = project_ids.index(
                 previous_selection
             )
@@ -1620,7 +1486,6 @@ elif page == "AI Matching":
             type="primary",
             icon=":material/auto_awesome:"
         ):
-
             st.session_state.recommendation_project = (
                 selected_project_id
             )
@@ -1636,12 +1501,17 @@ elif page == "AI Matching":
                     "Analyzing candidate compatibility..."
                 ):
 
+                    # Pass SQLite data directly to the AI model.
+                    # No shared global datasets are modified.
+
                     recommendations = (
                         matching.recommend_collaborators(
                             selected_project_id,
                             top_n=3,
                             verbose=False,
-                            mandatory_filters=True
+                            mandatory_filters=True,
+                            user_data=users,
+                            project_data=projects
                         )
                     )
 
@@ -1679,7 +1549,6 @@ elif page == "AI Matching":
                     )
 
                     if len(recommendations) < 3:
-
                         st.info(
                             "Fewer than three candidates "
                             "meet all mandatory requirements."
@@ -1820,34 +1689,9 @@ elif page == "About CoFound":
 
     page_header(
         "About CoFound",
-        "Intelligence behind the connection",
-        "Understand how CoFound evaluates compatibility "
-        "and generates collaborator recommendations."
+        "About CoFound",
+        "Discover how our AI matching system works."
     )
-
-    render_html("""
-    <div class="hero">
-
-        <div class="eyebrow">
-            EXPLAINABLE ARTIFICIAL INTELLIGENCE
-        </div>
-
-        <h1>
-            Matching beyond
-            <span class="hero-highlight">
-                keywords.
-            </span>
-        </h1>
-
-        <p>
-            CoFound combines text similarity,
-            structured compatibility factors
-            and mandatory eligibility requirements
-            to recommend suitable collaborators.
-        </p>
-
-    </div>
-    """)
 
     st.header("How the AI works")
 
@@ -1918,68 +1762,6 @@ elif page == "About CoFound":
 
     st.divider()
 
-    st.header("Weighted compatibility model")
-
-    weights = pd.DataFrame({
-        "Matching factor": [
-            "Text similarity",
-            "Skill compatibility",
-            "Interest compatibility",
-            "Availability",
-            "Role compatibility",
-            "Experience",
-            "Collaboration mode"
-        ],
-        "Weight (%)": [
-            30, 25, 10, 10, 10, 10, 5
-        ]
-    })
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-
-        with st.container(border=True):
-
-            st.subheader("Scoring weights")
-
-            st.dataframe(
-                weights,
-                hide_index=True,
-                width="stretch"
-            )
-
-    with col2:
-
-        with st.container(border=True):
-
-            st.subheader("Factor importance")
-
-            st.bar_chart(
-                weights.set_index("Matching factor"),
-                color="#6D4AFF",
-                horizontal=True
-            )
-
-    st.subheader("Final matching formula")
-
-    st.latex(
-        r"""
-        S = 100 \times (
-        0.30T + 0.25K + 0.10I +
-        0.10A + 0.10R + 0.10E + 0.05C)
-        """
-    )
-
-    st.caption(
-        "T = Text similarity, K = Skills, "
-        "I = Interests, A = Availability, "
-        "R = Role, E = Experience, "
-        "C = Collaboration mode."
-    )
-
-    st.divider()
-
     st.header("Mandatory eligibility requirements")
 
     filters = [
@@ -2028,100 +1810,6 @@ elif page == "About CoFound":
 
             </div>
             """)
-
-    st.divider()
-
-    st.header("Experience compatibility")
-
-    experience_table = pd.DataFrame({
-        "Profile experience": [
-            "0–1 years",
-            "2–4 years",
-            "5+ years"
-        ],
-        "Minimum project requirement": [
-            "0 years",
-            "2 years",
-            "5 years"
-        ]
-    })
-
-    st.dataframe(
-        experience_table,
-        hide_index=True,
-        width="stretch"
-    )
-
-    st.caption(
-        "Experience is represented using three year ranges. "
-        "The current AI model compares ordered experience "
-        "categories rather than exact numerical years."
-    )
-
-    st.divider()
-
-    st.header("Matching method comparison")
-
-    comparison = pd.DataFrame({
-        "Feature": [
-            "Skill overlap",
-            "TF-IDF",
-            "Cosine similarity",
-            "Weighted compatibility",
-            "Mandatory filters"
-        ],
-        "Baseline": [
-            "Yes", "No", "No", "No", "No"
-        ],
-        "Original AI": [
-            "Yes", "Yes", "Yes", "Yes", "No"
-        ],
-        "Improved AI": [
-            "Yes", "Yes", "Yes", "Yes", "Yes"
-        ]
-    })
-
-    st.dataframe(
-        comparison,
-        hide_index=True,
-        width="stretch"
-    )
-
-    st.divider()
-
-    st.header("Responsible AI and limitations")
-
-    with st.container(border=True):
-
-        st.markdown("""
-        - The initial dataset contains synthetic profiles
-          rather than verified real users.
-
-        - Matching weights are manually defined
-          prototype assumptions.
-
-        - Exact skill matching may not recognize
-          equivalent skills or alternative terminology.
-
-        - Experience is represented by predefined year
-          ranges rather than exact numerical years.
-
-        - Location is stored but is not currently
-          included in the matching score.
-
-        - Collaboration preferences influence ranking
-          but are not mandatory requirements.
-
-        - Recommendations do not guarantee
-          successful collaboration.
-
-        - The application uses local CSV storage
-          without authentication or private accounts.
-
-        - Final collaborator selection remains
-          a human decision.
-        """)
-
 
 # ==========================================
 # 14. FOOTER

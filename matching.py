@@ -5,7 +5,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 
 # ==========================================
-# 1. LOAD THE DATASETS
+# 1. LOAD THE DEFAULT DATASETS
 # ==========================================
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -111,6 +111,7 @@ def calculate_availability_match(hours_available, hours_required):
     """
 
     try:
+
         available = float(hours_available)
         required = float(hours_required)
 
@@ -205,7 +206,9 @@ def recommend_collaborators(
     project_id,
     top_n=3,
     verbose=True,
-    mandatory_filters=True
+    mandatory_filters=True,
+    user_data=None,
+    project_data=None
 ):
     """
     Recommend the top candidates for a project
@@ -216,13 +219,43 @@ def recommend_collaborators(
 
     mandatory_filters=False:
         Original AI method for comparison.
+
+    user_data:
+        Optional DataFrame containing user profiles.
+
+    project_data:
+        Optional DataFrame containing projects.
+
+    If no DataFrames are provided, the original
+    CSV datasets are used for compatibility with
+    existing experiments.
     """
 
-    selected = projects[projects["project_id"] == project_id]
+    # Use the provided SQLite data when available.
+    # Otherwise, use the default CSV datasets.
+
+    active_users = (
+        users if user_data is None else user_data
+    )
+
+    active_projects = (
+        projects if project_data is None else project_data
+    )
+
+    selected = active_projects[
+        active_projects["project_id"] == project_id
+    ]
 
     if selected.empty:
         if verbose:
             print("Project not found:", project_id)
+        return pd.DataFrame()
+
+    # Handle an empty community safely.
+
+    if active_users.empty:
+        if verbose:
+            print("No collaborator profiles available.")
         return pd.DataFrame()
 
     project = selected.iloc[0]
@@ -250,9 +283,9 @@ def recommend_collaborators(
     )
 
     user_texts = (
-        users["skills"].fillna("").astype(str) + " " +
-        users["interests"].fillna("").astype(str) + " " +
-        users["preferred_project_types"].fillna("").astype(str)
+        active_users["skills"].fillna("").astype(str) + " " +
+        active_users["interests"].fillna("").astype(str) + " " +
+        active_users["preferred_project_types"].fillna("").astype(str)
     ).tolist()
 
     all_texts = [project_text] + user_texts
@@ -278,7 +311,7 @@ def recommend_collaborators(
     # 13. CALCULATE MATCHING SCORES
     # ======================================
 
-    results = users.copy()
+    results = active_users.copy()
 
     results["text_similarity"] = similarity_scores
 
@@ -420,7 +453,7 @@ def recommend_collaborators(
                 "Eligible candidates:",
                 len(results),
                 "/",
-                len(users)
+                len(active_users)
             )
 
     else:
