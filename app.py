@@ -1,12 +1,31 @@
 import streamlit as st
 import pandas as pd
 import math
+import sqlite3
+import importlib.util
 
 from pathlib import Path
 from html import escape
 
-import matching
+import database
+import auth
 
+# Load the local matching engine directly from source.
+matching_path = Path(__file__).resolve().with_name("matching.py")
+
+matching_spec = importlib.util.spec_from_file_location(
+    "cofound_matching_engine",
+    matching_path
+)
+
+matching = importlib.util.module_from_spec(matching_spec)
+
+source = matching_path.read_text(encoding="utf-8-sig")
+
+exec(
+    compile(source, str(matching_path), "exec"),
+    matching.__dict__
+)
 
 # ==========================================
 # 1. APPLICATION CONFIGURATION
@@ -20,12 +39,8 @@ st.set_page_config(
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-
 ASSETS_DIR = BASE_DIR / "assets"
 DATA_DIR = BASE_DIR / "data"
-
-USERS_FILE = DATA_DIR / "user_profiles.csv"
-PROJECTS_FILE = DATA_DIR / "projects.csv"
 
 CSS_FILE = ASSETS_DIR / "styles.css"
 LOGO_FILE = ASSETS_DIR / "logo.svg"
@@ -36,26 +51,174 @@ LOGO_FILE = ASSETS_DIR / "logo.svg"
 # ==========================================
 
 def load_css():
-
     with open(CSS_FILE, encoding="utf-8") as file:
-
-        st.html(
-            f"<style>{file.read()}</style>"
-        )
+        st.html(f"<style>{file.read()}</style>")
 
 
 load_css()
 
-
 # ==========================================
-# 3. LOAD AND REFRESH DATA
+# USER AUTHENTICATION
 # ==========================================
 
-users = pd.read_csv(USERS_FILE)
-projects = pd.read_csv(PROJECTS_FILE)
+database.initialize_database()
 
-matching.users = users.copy()
-matching.projects = projects.copy()
+if "account" not in st.session_state:
+    st.session_state.account = None
+
+
+def authentication_page():
+
+    left, center, right = st.columns([1, 2, 1])
+
+    with center:
+
+        st.image(str(LOGO_FILE), width=230)
+
+        st.title("Welcome to CoFound")
+
+        st.caption(
+            "Connect with talented people and "
+            "bring your ideas to life."
+        )
+
+        login_tab, register_tab = st.tabs([
+            "Log in",
+            "Create account"
+        ])
+
+        # LOGIN
+
+        with login_tab:
+
+            with st.form("login_form"):
+
+                email = st.text_input(
+                    "Email address",
+                    key="login_email"
+                )
+
+                password = st.text_input(
+                    "Password",
+                    type="password",
+                    key="login_password"
+                )
+
+                submitted = st.form_submit_button(
+                    "Log in",
+                    type="primary",
+                    width="stretch"
+                )
+
+                if submitted:
+
+                    try:
+
+                        account = auth.login_user(
+                            email,
+                            password
+                        )
+
+                        if account is not None:
+
+                            st.session_state.account = account
+                            st.session_state.page = "Overview"
+
+                            st.rerun()
+
+                        else:
+
+                            st.error(
+                                "Incorrect email or password."
+                            )
+
+                    except sqlite3.Error:
+
+                        st.error(
+                            "Unable to log in. Please try again."
+                        )
+
+        # REGISTRATION
+
+        with register_tab:
+
+            with st.form("registration_form"):
+
+                email = st.text_input(
+                    "Email address",
+                    key="register_email"
+                )
+
+                password = st.text_input(
+                    "Password",
+                    type="password",
+                    key="register_password"
+                )
+
+                confirm_password = st.text_input(
+                    "Confirm password",
+                    type="password",
+                    key="confirm_password"
+                )
+
+                st.caption(
+                    "Your password must contain "
+                    "at least 8 characters."
+                )
+
+                submitted = st.form_submit_button(
+                    "Create account",
+                    type="primary",
+                    width="stretch"
+                )
+
+                if submitted:
+
+                    if password != confirm_password:
+
+                        st.error("Passwords do not match.")
+
+                    else:
+
+                        try:
+
+                            success, message = auth.register_user(
+                                email,
+                                password
+                            )
+
+                            if success:
+
+                                st.success(
+                                    "Account created successfully. "
+                                    "You can now log in."
+                                )
+
+                            else:
+
+                                st.error(message)
+
+                        except sqlite3.Error:
+
+                            st.error(
+                                "Unable to create account. "
+                                "Please try again."
+                            )
+
+
+if st.session_state.account is None:
+
+    authentication_page()
+
+    st.stop()
+# ==========================================
+# 3. LOAD AND REFRESH DATA FROM SQLITE
+# ==========================================
+
+database.initialize_database()
+
+users = database.load_users()
+projects = database.load_projects()
 
 
 # ==========================================
@@ -72,16 +235,11 @@ ROLES = [
     "Cybersecurity / DevOps"
 ]
 
-# Internal values remain unchanged so that
-# the existing AI algorithm works correctly.
-
 EXPERIENCE_LEVELS = [
     "Beginner",
     "Intermediate",
     "Advanced"
 ]
-
-# Experience labels displayed in the interface.
 
 EXPERIENCE_LABELS = {
     "Beginner": "0–1 years",
@@ -89,8 +247,6 @@ EXPERIENCE_LABELS = {
     "Advanced": "5+ years",
     "All levels": "All experience ranges"
 }
-
-# Minimum years represented by each category.
 
 MINIMUM_EXPERIENCE = {
     "Beginner": "0 years",
@@ -100,12 +256,10 @@ MINIMUM_EXPERIENCE = {
 
 
 def experience_label(value):
-
     return EXPERIENCE_LABELS.get(value, value)
 
 
 def minimum_experience_label(value):
-
     return MINIMUM_EXPERIENCE.get(value, value)
 
 
@@ -167,13 +321,11 @@ PROJECT_ICONS = {
     "Finance": "↗"
 }
 
-
 # Collect available skills.
 
 available_skills = set()
 
 for value in users["skills"].dropna():
-
     available_skills.update(
         skill.strip()
         for skill in str(value).split(",")
@@ -181,17 +333,13 @@ for value in users["skills"].dropna():
     )
 
 for value in projects["required_skills"].dropna():
-
     available_skills.update(
         skill.strip()
         for skill in str(value).split(",")
         if skill.strip()
     )
 
-SKILLS = sorted(
-    available_skills,
-    key=str.lower
-)
+SKILLS = sorted(available_skills, key=str.lower)
 
 
 # ==========================================
@@ -209,20 +357,15 @@ if "recommendation_project" not in st.session_state:
 
 
 def navigate(page):
-
     st.session_state.page = page
 
 
 def open_matching(project_id):
-
     st.session_state.selected_project = project_id
     st.session_state.recommendation_project = None
     st.session_state.page = "AI Matching"
 
-    st.session_state.pop(
-        "matching_selector",
-        None
-    )
+    st.session_state.pop("matching_selector", None)
 
 
 # ==========================================
@@ -230,7 +373,6 @@ def open_matching(project_id):
 # ==========================================
 
 def safe(value):
-
     if pd.isna(value):
         return ""
 
@@ -238,7 +380,6 @@ def safe(value):
 
 
 def get_initials(name):
-
     words = str(name).strip().split()
 
     if not words:
@@ -250,37 +391,16 @@ def get_initials(name):
     )
 
 
-def generate_id(dataframe, column, prefix):
-
-    numbers = []
-
-    for value in dataframe[column]:
-
-        value = str(value)
-
-        if value.startswith(prefix):
-
-            number = value[len(prefix):]
-
-            if number.isdigit():
-                numbers.append(int(number))
-
-    return f"{prefix}{max(numbers, default=0) + 1:03d}"
-
-
 def combine_skills(selected, custom):
-
     result = {}
 
     for skill in selected:
-
         skill = skill.strip()
 
         if skill:
             result[skill.lower()] = skill
 
     for skill in custom.split(","):
-
         skill = skill.strip()
 
         if skill:
@@ -289,51 +409,21 @@ def combine_skills(selected, custom):
     return ", ".join(result.values())
 
 
+# Save profiles directly to SQLite.
+
 def save_user(profile):
-
-    current_users = pd.read_csv(USERS_FILE)
-
-    profile["user_id"] = generate_id(
-        current_users,
-        "user_id",
-        "U"
+    return database.save_user(
+        profile,
+        st.session_state.account["account_id"]
     )
 
-    updated_users = pd.concat(
-        [
-            current_users,
-            pd.DataFrame([profile])
-        ],
-        ignore_index=True
-    )
 
-    updated_users.to_csv(
-        USERS_FILE,
-        index=False
-    )
-
+# Save projects directly to SQLite.
 
 def save_project(project):
-
-    current_projects = pd.read_csv(PROJECTS_FILE)
-
-    project["project_id"] = generate_id(
-        current_projects,
-        "project_id",
-        "P"
-    )
-
-    updated_projects = pd.concat(
-        [
-            current_projects,
-            pd.DataFrame([project])
-        ],
-        ignore_index=True
-    )
-
-    updated_projects.to_csv(
-        PROJECTS_FILE,
-        index=False
+    return database.save_project(
+        project,
+        st.session_state.account["account_id"]
     )
 
 
@@ -342,12 +432,10 @@ def save_project(project):
 # ==========================================
 
 def render_html(content):
-
     st.html(content)
 
 
 def page_header(section, title, description):
-
     render_html(f"""
     <div class="page-eyebrow">
         WORKSPACE / {safe(section)}
@@ -362,7 +450,6 @@ def page_header(section, title, description):
 
 
 def skill_tags(skills, style=""):
-
     if pd.isna(skills):
         return ""
 
@@ -382,7 +469,6 @@ def skill_tags(skills, style=""):
 
 
 def stat_card(icon, value, label):
-
     render_html(f"""
     <div class="stat-card">
 
@@ -403,7 +489,6 @@ def stat_card(icon, value, label):
 
 
 def project_card(project):
-
     icon = PROJECT_ICONS.get(
         project["category"],
         "◇"
@@ -467,7 +552,6 @@ def project_card(project):
 
 
 def profile_card(user):
-
     initials = get_initials(user["name"])
 
     experience = experience_label(
@@ -520,7 +604,6 @@ def profile_card(user):
 
 
 def empty_state(title, description):
-
     render_html(f"""
     <div class="empty-state">
 
@@ -540,12 +623,7 @@ def empty_state(title, description):
     """)
 
 
-def recommendation_card(
-    candidate,
-    rank,
-    required_skills
-):
-
+def recommendation_card(candidate, rank, required_skills):
     score = max(
         0.0,
         min(100.0, float(candidate["match_score"]))
@@ -573,14 +651,11 @@ def recommendation_card(
     )
 
     if missing_skills:
-
         missing_html = skill_tags(
             ", ".join(missing_skills),
             "missing"
         )
-
     else:
-
         missing_html = """
         <div class="profile-meta">
             No missing required skills
@@ -692,15 +767,16 @@ with st.sidebar:
     """)
 
     navigation_items = [
-        ("Overview", ":material/dashboard:"),
-        ("Community", ":material/group:"),
-        ("Projects", ":material/folder_open:"),
-        ("AI Matching", ":material/auto_awesome:"),
-        ("About CoFound", ":material/info:")
-    ]
+    ("Overview", ":material/dashboard:"),
+    ("My Profile", ":material/person:"),
+    ("Community", ":material/group:"),
+    ("Projects", ":material/folder_open:"),
+    ("My Projects", ":material/work:"),
+    ("AI Matching", ":material/auto_awesome:"),
+    ("About CoFound", ":material/info:")
+]
 
     for page_name, icon in navigation_items:
-
         active = st.session_state.page == page_name
 
         st.button(
@@ -713,12 +789,29 @@ with st.sidebar:
             args=(page_name,)
         )
 
- 
+with st.sidebar:
+
+    st.divider()
+
+    st.caption("SIGNED IN AS")
+
+    st.write(
+        st.session_state.account["email"]
+    )
+
+    if st.button(
+        "Log out",
+        icon=":material/logout:",
+        width="stretch"
+    ):
+
+        st.session_state.clear()
+
+        st.rerun()
 
 page = st.session_state.page
 
 if "success_message" in st.session_state:
-
     st.success(
         st.session_state.pop("success_message")
     )
@@ -760,7 +853,6 @@ if page == "Overview":
     col1, col2, col3 = st.columns([1, 1, 2])
 
     with col1:
-
         st.button(
             "Find collaborators",
             icon=":material/auto_awesome:",
@@ -771,7 +863,6 @@ if page == "Overview":
         )
 
     with col2:
-
         st.button(
             "Explore projects",
             icon=":material/arrow_forward:",
@@ -785,7 +876,6 @@ if page == "Overview":
     col1, col2, col3, col4 = st.columns(4)
 
     with col1:
-
         stat_card(
             "♙",
             len(users),
@@ -793,7 +883,6 @@ if page == "Overview":
         )
 
     with col2:
-
         stat_card(
             "▦",
             len(projects),
@@ -801,7 +890,6 @@ if page == "Overview":
         )
 
     with col3:
-
         stat_card(
             "◇",
             users["preferred_role"].nunique(),
@@ -809,7 +897,6 @@ if page == "Overview":
         )
 
     with col4:
-
         stat_card(
             "✦",
             f"{len(users) * len(projects):,}",
@@ -821,7 +908,6 @@ if page == "Overview":
     left, right = st.columns([4, 1])
 
     with left:
-
         st.header("Featured projects")
 
         st.caption(
@@ -830,7 +916,6 @@ if page == "Overview":
         )
 
     with right:
-
         st.button(
             "View all projects",
             width="stretch",
@@ -843,9 +928,7 @@ if page == "Overview":
     for i, (_, project) in enumerate(
         projects.head(3).iterrows()
     ):
-
         with columns[i]:
-
             project_card(project)
 
             st.button(
@@ -884,9 +967,7 @@ if page == "Overview":
     ]
 
     for i, (number, title, description) in enumerate(steps):
-
         with columns[i]:
-
             render_html(f"""
             <div class="content-card">
 
@@ -912,9 +993,7 @@ if page == "Overview":
     col1, col2 = st.columns(2)
 
     with col1:
-
         with st.container(border=True):
-
             st.subheader("Professional roles")
 
             st.bar_chart(
@@ -924,9 +1003,7 @@ if page == "Overview":
             )
 
     with col2:
-
         with st.container(border=True):
-
             st.subheader("Years of experience")
 
             experience_counts = (
@@ -953,6 +1030,246 @@ if page == "Overview":
         "synthetic demonstration profiles."
     )
 
+# ==========================================
+# MY PROFILE PAGE
+# ==========================================
+
+elif page == "My Profile":
+
+    account_id = st.session_state.account["account_id"]
+
+    existing_profile = database.get_user_profile(
+        account_id
+    )
+
+    page_header(
+        "My Profile",
+        "Your collaborator profile",
+        "Manage your skills, experience and "
+        "collaboration preferences."
+    )
+
+    profile = existing_profile or {}
+
+    if existing_profile:
+
+        profile_card(existing_profile)
+
+        st.divider()
+
+        st.subheader("Edit your profile")
+
+    else:
+
+        st.info(
+            "Create your personal profile to become "
+            "available for AI recommendations."
+        )
+
+    def selected_index(options, value):
+
+        return options.index(value) if value in options else 0
+
+    def profile_items(field):
+
+        return [
+            item.strip()
+            for item in str(profile.get(field) or "").split(",")
+            if item.strip()
+        ]
+
+    profile_skills = profile_items("skills")
+
+    skill_options = sorted(
+        set(SKILLS + profile_skills),
+        key=str.lower
+    )
+
+    interest_options = list(dict.fromkeys(
+        CATEGORIES + profile_items("interests")
+    ))
+
+    preferred_options = list(dict.fromkeys(
+        CATEGORIES + profile_items("preferred_project_types")
+    ))
+
+    with st.form("personal_profile_form"):
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
+            st.markdown("### Personal information")
+
+            name = st.text_input(
+                "Display name *",
+                value=profile.get("name") or "",
+                max_chars=80
+            )
+
+            role = st.selectbox(
+                "Preferred role *",
+                ROLES,
+                index=selected_index(
+                    ROLES,
+                    profile.get("preferred_role")
+                )
+            )
+
+            experience = st.selectbox(
+                "Years of experience *",
+                EXPERIENCE_LEVELS,
+                index=selected_index(
+                    EXPERIENCE_LEVELS,
+                    profile.get("experience")
+                ),
+                format_func=experience_label
+            )
+
+            location = st.selectbox(
+                "Location",
+                LOCATIONS,
+                index=selected_index(
+                    LOCATIONS,
+                    profile.get("location")
+                )
+            )
+
+            availability = st.number_input(
+                "Available hours per week *",
+                min_value=1,
+                max_value=60,
+                value=int(
+                    profile.get("availability") or 10
+                )
+            )
+
+        with col2:
+
+            st.markdown("### Skills and preferences")
+
+            selected_skills = st.multiselect(
+                "Your skills *",
+                skill_options,
+                default=profile_skills
+            )
+
+            custom_skills = st.text_input(
+                "Additional skills",
+                placeholder="Separate skills with commas",
+                max_chars=300
+            )
+
+            interests = st.multiselect(
+                "Your interests *",
+                interest_options,
+                default=profile_items("interests")
+            )
+
+            preferred_types = st.multiselect(
+                "Preferred project categories *",
+                preferred_options,
+                default=profile_items(
+                    "preferred_project_types"
+                )
+            )
+
+            collaboration = st.selectbox(
+                "Collaboration preference",
+                COLLABORATION_MODES,
+                index=selected_index(
+                    COLLABORATION_MODES,
+                    profile.get("collaboration_mode")
+                )
+            )
+
+        submitted = st.form_submit_button(
+            "Save changes" if existing_profile
+            else "Create profile",
+            type="primary",
+            icon=":material/save:"
+        )
+
+        if submitted:
+
+            skills = combine_skills(
+                selected_skills,
+                custom_skills
+            )
+
+            if not name.strip():
+
+                st.error("Please enter your display name.")
+
+            elif not skills:
+
+                st.error("Please enter at least one skill.")
+
+            elif not interests:
+
+                st.error("Please select at least one interest.")
+
+            elif not preferred_types:
+
+                st.error(
+                    "Please select at least one "
+                    "preferred project category."
+                )
+
+            else:
+
+                updated_profile = {
+                    "name": name.strip(),
+                    "skills": skills,
+                    "interests": ", ".join(interests),
+                    "experience": experience,
+                    "availability": int(availability),
+                    "preferred_role": role,
+                    "preferred_project_types": ", ".join(
+                        preferred_types
+                    ),
+                    "collaboration_mode": collaboration,
+                    "location": location
+                }
+
+                try:
+
+                    if existing_profile:
+
+                        updated = database.update_user_profile(
+                            account_id,
+                            updated_profile
+                        )
+
+                        if not updated:
+                            raise ValueError(
+                                "Profile could not be found."
+                            )
+
+                        message = (
+                            "Your profile was updated successfully."
+                        )
+
+                    else:
+
+                        database.save_user(
+                            updated_profile,
+                            account_id
+                        )
+
+                        message = (
+                            "Your profile was created successfully."
+                        )
+
+                    st.session_state.success_message = message
+
+                    st.rerun()
+
+                except (sqlite3.Error, ValueError) as error:
+
+                    st.error(
+                        f"Unable to save profile: {error}"
+                    )
 
 # ==========================================
 # 10. COMMUNITY PAGE
@@ -967,10 +1284,7 @@ elif page == "Community":
         "people who complement your skills."
     )
 
-    browse_tab, create_tab = st.tabs([
-        "Browse community",
-        "Create profile"
-    ])
+    browse_tab = st.container()
 
     # --------------------------------------
     # BROWSE PROFILES
@@ -981,21 +1295,18 @@ elif page == "Community":
         col1, col2, col3 = st.columns([2, 1, 1])
 
         with col1:
-
             search = st.text_input(
                 "Search collaborators",
                 placeholder="Search by name or skill..."
             )
 
         with col2:
-
             selected_role = st.selectbox(
                 "Professional role",
                 ["All roles"] + ROLES
             )
 
         with col3:
-
             selected_experience = st.selectbox(
                 "Years of experience",
                 ["All levels"] + EXPERIENCE_LEVELS,
@@ -1005,7 +1316,6 @@ elif page == "Community":
         filtered_users = users.copy()
 
         if search.strip():
-
             filtered_users = filtered_users[
                 filtered_users["name"].str.contains(
                     search.strip(),
@@ -1023,14 +1333,12 @@ elif page == "Community":
             ]
 
         if selected_role != "All roles":
-
             filtered_users = filtered_users[
                 filtered_users["preferred_role"]
                 == selected_role
             ]
 
         if selected_experience != "All levels":
-
             filtered_users = filtered_users[
                 filtered_users["experience"]
                 == selected_experience
@@ -1041,14 +1349,12 @@ elif page == "Community":
         )
 
         if filtered_users.empty:
-
             empty_state(
                 "No collaborators found",
                 "Try another search or change your filters."
             )
 
         else:
-
             profiles_per_page = 12
 
             total_pages = max(
@@ -1085,172 +1391,9 @@ elif page == "Community":
             for i, (_, user) in enumerate(
                 visible_users.iterrows()
             ):
-
                 with columns[i % 3]:
-
                     profile_card(user)
-
                     st.write("")
-
-    # --------------------------------------
-    # CREATE PROFILE
-    # --------------------------------------
-
-    with create_tab:
-
-        st.subheader("Build your collaborator profile")
-
-        st.caption(
-            "Your profile information will be used "
-            "to recommend you for suitable projects."
-        )
-
-        with st.form("create_user_form"):
-
-            col1, col2 = st.columns(2)
-
-            with col1:
-
-                st.markdown("### Personal information")
-
-                name = st.text_input(
-                    "Display name *",
-                    max_chars=80
-                )
-
-                role = st.selectbox(
-                    "Preferred role *",
-                    ROLES
-                )
-
-                experience = st.selectbox(
-                    "Years of experience *",
-                    EXPERIENCE_LEVELS,
-                    format_func=experience_label,
-                    help=(
-                        "Select the range that best "
-                        "represents your experience."
-                    )
-                )
-
-                location = st.selectbox(
-                    "Location",
-                    LOCATIONS
-                )
-
-                availability = st.number_input(
-                    "Available hours per week *",
-                    min_value=1,
-                    max_value=60,
-                    value=10
-                )
-
-            with col2:
-
-                st.markdown("### Skills and preferences")
-
-                selected_skills = st.multiselect(
-                    "Your skills *",
-                    SKILLS
-                )
-
-                custom_skills = st.text_input(
-                    "Additional skills",
-                    placeholder="Separate skills with commas",
-                    max_chars=300
-                )
-
-                interests = st.multiselect(
-                    "Your interests *",
-                    CATEGORIES
-                )
-
-                preferred_types = st.multiselect(
-                    "Preferred project categories *",
-                    CATEGORIES
-                )
-
-                collaboration = st.selectbox(
-                    "Collaboration preference",
-                    COLLABORATION_MODES
-                )
-
-            st.caption(
-                "Use demonstration information only. "
-                "This prototype does not provide "
-                "private user accounts."
-            )
-
-            submitted = st.form_submit_button(
-                "Create profile",
-                type="primary",
-                icon=":material/person_add:"
-            )
-
-            if submitted:
-
-                skills = combine_skills(
-                    selected_skills,
-                    custom_skills
-                )
-
-                if not name.strip():
-
-                    st.error(
-                        "Please enter a display name."
-                    )
-
-                elif not skills:
-
-                    st.error(
-                        "Please enter at least one skill."
-                    )
-
-                elif not interests:
-
-                    st.error(
-                        "Please select at least one interest."
-                    )
-
-                elif not preferred_types:
-
-                    st.error(
-                        "Please select at least one "
-                        "preferred project category."
-                    )
-
-                else:
-
-                    profile = {
-                        "name": name.strip(),
-                        "skills": skills,
-                        "interests": ", ".join(interests),
-                        "experience": experience,
-                        "availability": int(availability),
-                        "preferred_role": role,
-                        "preferred_project_types": ", ".join(
-                            preferred_types
-                        ),
-                        "collaboration_mode": collaboration,
-                        "location": location
-                    }
-
-                    try:
-
-                        save_user(profile)
-
-                        st.session_state.success_message = (
-                            "Your profile was created successfully "
-                            "and is now available for AI matching."
-                        )
-
-                        st.rerun()
-
-                    except OSError as error:
-
-                        st.error(
-                            f"Unable to save profile: {error}"
-                        )
 
 
 # ==========================================
@@ -1280,14 +1423,12 @@ elif page == "Projects":
         col1, col2 = st.columns([2, 1])
 
         with col1:
-
             search = st.text_input(
                 "Search projects",
                 placeholder="Search by title or description..."
             )
 
         with col2:
-
             category_filter = st.selectbox(
                 "Category",
                 ["All categories"] + sorted(
@@ -1301,7 +1442,6 @@ elif page == "Projects":
         filtered_projects = projects.copy()
 
         if search.strip():
-
             filtered_projects = filtered_projects[
                 filtered_projects["title"].str.contains(
                     search.strip(),
@@ -1319,7 +1459,6 @@ elif page == "Projects":
             ]
 
         if category_filter != "All categories":
-
             filtered_projects = filtered_projects[
                 filtered_projects["category"]
                 == category_filter
@@ -1330,7 +1469,6 @@ elif page == "Projects":
         )
 
         if filtered_projects.empty:
-
             empty_state(
                 "No projects found",
                 "Try another search or choose "
@@ -1338,13 +1476,11 @@ elif page == "Projects":
             )
 
         else:
-
             columns = st.columns(3)
 
             for i, (_, project) in enumerate(
                 filtered_projects.iterrows()
             ):
-
                 with columns[i % 3]:
 
                     project_card(project)
@@ -1461,20 +1597,17 @@ elif page == "Projects":
                 )
 
                 if not title.strip():
-
                     st.error(
                         "Please enter a project title."
                     )
 
                 elif len(description.strip()) < 10:
-
                     st.error(
                         "Please provide a description "
                         "of at least 10 characters."
                     )
 
                 elif not required_skills:
-
                     st.error(
                         "Please enter at least one "
                         "required skill."
@@ -1497,7 +1630,6 @@ elif page == "Projects":
                     }
 
                     try:
-
                         save_project(project)
 
                         st.session_state.success_message = (
@@ -1511,13 +1643,354 @@ elif page == "Projects":
 
                         st.rerun()
 
-                    except OSError as error:
-
+                    except (OSError, sqlite3.Error) as error:
                         st.error(
                             f"Unable to save project: {error}"
                         )
 
 
+# ==========================================
+# MY PROJECTS PAGE
+# ==========================================
+
+elif page == "My Projects":
+
+    account_id = st.session_state.account["account_id"]
+
+    page_header(
+        "My Projects",
+        "Manage your projects",
+        "View, edit and manage your projects "
+        "and discover suitable collaborators."
+    )
+
+    my_projects = database.get_my_projects(account_id)
+
+    col1, col2 = st.columns([3, 1])
+
+    with col1:
+
+        st.subheader("Your projects")
+
+        st.caption(
+            f"{len(my_projects)} personal project(s)"
+        )
+
+    with col2:
+
+        st.button(
+            "Create new project",
+            icon=":material/add_circle:",
+            type="primary",
+            width="stretch",
+            on_click=navigate,
+            args=("Projects",)
+        )
+
+    if not my_projects:
+
+        empty_state(
+            "No personal projects yet",
+            "Open Projects and select Post a project "
+            "to publish your first idea."
+        )
+
+    else:
+
+        project_options = {
+            project["project_id"]: project
+            for project in my_projects
+        }
+
+        selected_id = st.selectbox(
+            "Select a project to manage",
+            options=list(project_options.keys()),
+            format_func=lambda project_id: (
+                project_options[project_id]["title"]
+                + " — " + project_id
+            ),
+            key="my_project_selector"
+        )
+
+        selected = project_options[selected_id]
+
+        project_card(selected)
+
+        st.write("")
+
+        st.button(
+            "Find collaborators",
+            icon=":material/auto_awesome:",
+            type="primary",
+            width="stretch",
+            key=f"my_match_{selected_id}",
+            on_click=open_matching,
+            args=(selected_id,)
+        )
+
+        st.divider()
+
+        edit_tab, delete_tab = st.tabs([
+            "Edit project",
+            "Delete project"
+        ])
+
+        # --------------------------------------
+        # EDIT PROJECT
+        # --------------------------------------
+
+        with edit_tab:
+
+            st.subheader("Edit project details")
+
+            def project_index(options, value):
+
+                return (
+                    options.index(value)
+                    if value in options
+                    else 0
+                )
+
+            existing_skills = [
+                skill.strip()
+                for skill in selected["required_skills"].split(",")
+                if skill.strip()
+            ]
+
+            skill_options = sorted(
+                set(SKILLS + existing_skills),
+                key=str.lower
+            )
+
+            with st.form(f"edit_project_{selected_id}"):
+
+                title = st.text_input(
+                    "Project title *",
+                    value=selected["title"],
+                    max_chars=100
+                )
+
+                description = st.text_area(
+                    "Project description *",
+                    value=selected["description"],
+                    max_chars=1500,
+                    height=130
+                )
+
+                col1, col2 = st.columns(2)
+
+                with col1:
+
+                    st.markdown("### Project requirements")
+
+                    category = st.selectbox(
+                        "Project category *",
+                        CATEGORIES,
+                        index=project_index(
+                            CATEGORIES,
+                            selected["category"]
+                        )
+                    )
+
+                    required_role = st.selectbox(
+                        "Required professional role *",
+                        ROLES,
+                        index=project_index(
+                            ROLES,
+                            selected["required_role"]
+                        )
+                    )
+
+                    required_experience = st.selectbox(
+                        "Minimum years of experience *",
+                        EXPERIENCE_LEVELS,
+                        index=project_index(
+                            EXPERIENCE_LEVELS,
+                            selected["required_experience"]
+                        ),
+                        format_func=minimum_experience_label
+                    )
+
+                    required_hours = st.number_input(
+                        "Required hours per week *",
+                        min_value=1,
+                        max_value=60,
+                        value=int(
+                            selected["hours_per_week"]
+                        )
+                    )
+
+                with col2:
+
+                    st.markdown("### Skills and collaboration")
+
+                    selected_skills = st.multiselect(
+                        "Required skills *",
+                        skill_options,
+                        default=existing_skills
+                    )
+
+                    custom_skills = st.text_input(
+                        "Additional required skills",
+                        placeholder="Separate skills with commas",
+                        max_chars=300
+                    )
+
+                    collaboration = st.selectbox(
+                        "Collaboration mode",
+                        COLLABORATION_MODES,
+                        index=project_index(
+                            COLLABORATION_MODES,
+                            selected["collaboration_mode"]
+                        )
+                    )
+
+                    location = st.selectbox(
+                        "Project location",
+                        LOCATIONS,
+                        index=project_index(
+                            LOCATIONS,
+                            selected["location"]
+                        )
+                    )
+
+                submitted = st.form_submit_button(
+                    "Save changes",
+                    type="primary",
+                    icon=":material/save:"
+                )
+
+                if submitted:
+
+                    required_skills = combine_skills(
+                        selected_skills,
+                        custom_skills
+                    )
+
+                    if not title.strip():
+
+                        st.error(
+                            "Please enter a project title."
+                        )
+
+                    elif len(description.strip()) < 10:
+
+                        st.error(
+                            "Please provide a description "
+                            "of at least 10 characters."
+                        )
+
+                    elif not required_skills:
+
+                        st.error(
+                            "Please enter at least one "
+                            "required skill."
+                        )
+
+                    else:
+
+                        updated_project = {
+                            "title": title.strip(),
+                            "description": description.strip(),
+                            "required_skills": required_skills,
+                            "category": category,
+                            "required_role": required_role,
+                            "required_experience": required_experience,
+                            "hours_per_week": int(required_hours),
+                            "collaboration_mode": collaboration,
+                            "location": location
+                        }
+
+                        try:
+
+                            updated = database.update_project(
+                                selected_id,
+                                account_id,
+                                updated_project
+                            )
+
+                            if not updated:
+
+                                st.error(
+                                    "Project could not be updated."
+                                )
+
+                            else:
+
+                                st.session_state.recommendation_project = None
+
+                                st.session_state.success_message = (
+                                    "Your project was updated successfully."
+                                )
+
+                                st.rerun()
+
+                        except (sqlite3.Error, ValueError) as error:
+
+                            st.error(
+                                f"Unable to update project: {error}"
+                            )
+
+        # --------------------------------------
+        # DELETE PROJECT
+        # --------------------------------------
+
+        with delete_tab:
+
+            st.subheader("Delete project")
+
+            st.warning(
+                "Deleting this project is permanent. "
+                "This action cannot be undone."
+            )
+
+            confirmed = st.checkbox(
+                f'I confirm that I want to delete "{selected["title"]}".',
+                key=f"confirm_delete_{selected_id}"
+            )
+
+            if st.button(
+                "Delete permanently",
+                icon=":material/delete:",
+                disabled=not confirmed,
+                key=f"delete_{selected_id}"
+            ):
+
+                try:
+
+                    deleted = database.delete_project(
+                        selected_id,
+                        account_id
+                    )
+
+                    if deleted:
+
+                        st.session_state.selected_project = None
+
+                        st.session_state.recommendation_project = None
+
+                        st.session_state.pop(
+                            "matching_selector",
+                            None
+                        )
+
+                        st.session_state.success_message = (
+                            "Your project was deleted successfully."
+                        )
+
+                        st.rerun()
+
+                    else:
+
+                        st.error(
+                            "Project could not be deleted."
+                        )
+
+                except sqlite3.Error as error:
+
+                    st.error(
+                        f"Unable to delete project: {error}"
+                    )
 # ==========================================
 # 12. AI MATCHING PAGE
 # ==========================================
@@ -1557,7 +2030,6 @@ elif page == "AI Matching":
         default_index = 0
 
         if previous_selection in project_ids:
-
             default_index = project_ids.index(
                 previous_selection
             )
@@ -1620,7 +2092,6 @@ elif page == "AI Matching":
             type="primary",
             icon=":material/auto_awesome:"
         ):
-
             st.session_state.recommendation_project = (
                 selected_project_id
             )
@@ -1636,12 +2107,17 @@ elif page == "AI Matching":
                     "Analyzing candidate compatibility..."
                 ):
 
+                    # Pass SQLite data directly to the AI model.
+                    # No shared global datasets are modified.
+
                     recommendations = (
                         matching.recommend_collaborators(
                             selected_project_id,
                             top_n=3,
                             verbose=False,
-                            mandatory_filters=True
+                            mandatory_filters=True,
+                            user_data=users,
+                            project_data=projects
                         )
                     )
 
@@ -1679,7 +2155,6 @@ elif page == "AI Matching":
                     )
 
                     if len(recommendations) < 3:
-
                         st.info(
                             "Fewer than three candidates "
                             "meet all mandatory requirements."
@@ -1820,34 +2295,9 @@ elif page == "About CoFound":
 
     page_header(
         "About CoFound",
-        "Intelligence behind the connection",
-        "Understand how CoFound evaluates compatibility "
-        "and generates collaborator recommendations."
+        "About CoFound",
+        "Discover how our AI matching system works."
     )
-
-    render_html("""
-    <div class="hero">
-
-        <div class="eyebrow">
-            EXPLAINABLE ARTIFICIAL INTELLIGENCE
-        </div>
-
-        <h1>
-            Matching beyond
-            <span class="hero-highlight">
-                keywords.
-            </span>
-        </h1>
-
-        <p>
-            CoFound combines text similarity,
-            structured compatibility factors
-            and mandatory eligibility requirements
-            to recommend suitable collaborators.
-        </p>
-
-    </div>
-    """)
 
     st.header("How the AI works")
 
@@ -1918,68 +2368,6 @@ elif page == "About CoFound":
 
     st.divider()
 
-    st.header("Weighted compatibility model")
-
-    weights = pd.DataFrame({
-        "Matching factor": [
-            "Text similarity",
-            "Skill compatibility",
-            "Interest compatibility",
-            "Availability",
-            "Role compatibility",
-            "Experience",
-            "Collaboration mode"
-        ],
-        "Weight (%)": [
-            30, 25, 10, 10, 10, 10, 5
-        ]
-    })
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-
-        with st.container(border=True):
-
-            st.subheader("Scoring weights")
-
-            st.dataframe(
-                weights,
-                hide_index=True,
-                width="stretch"
-            )
-
-    with col2:
-
-        with st.container(border=True):
-
-            st.subheader("Factor importance")
-
-            st.bar_chart(
-                weights.set_index("Matching factor"),
-                color="#6D4AFF",
-                horizontal=True
-            )
-
-    st.subheader("Final matching formula")
-
-    st.latex(
-        r"""
-        S = 100 \times (
-        0.30T + 0.25K + 0.10I +
-        0.10A + 0.10R + 0.10E + 0.05C)
-        """
-    )
-
-    st.caption(
-        "T = Text similarity, K = Skills, "
-        "I = Interests, A = Availability, "
-        "R = Role, E = Experience, "
-        "C = Collaboration mode."
-    )
-
-    st.divider()
-
     st.header("Mandatory eligibility requirements")
 
     filters = [
@@ -2028,100 +2416,6 @@ elif page == "About CoFound":
 
             </div>
             """)
-
-    st.divider()
-
-    st.header("Experience compatibility")
-
-    experience_table = pd.DataFrame({
-        "Profile experience": [
-            "0–1 years",
-            "2–4 years",
-            "5+ years"
-        ],
-        "Minimum project requirement": [
-            "0 years",
-            "2 years",
-            "5 years"
-        ]
-    })
-
-    st.dataframe(
-        experience_table,
-        hide_index=True,
-        width="stretch"
-    )
-
-    st.caption(
-        "Experience is represented using three year ranges. "
-        "The current AI model compares ordered experience "
-        "categories rather than exact numerical years."
-    )
-
-    st.divider()
-
-    st.header("Matching method comparison")
-
-    comparison = pd.DataFrame({
-        "Feature": [
-            "Skill overlap",
-            "TF-IDF",
-            "Cosine similarity",
-            "Weighted compatibility",
-            "Mandatory filters"
-        ],
-        "Baseline": [
-            "Yes", "No", "No", "No", "No"
-        ],
-        "Original AI": [
-            "Yes", "Yes", "Yes", "Yes", "No"
-        ],
-        "Improved AI": [
-            "Yes", "Yes", "Yes", "Yes", "Yes"
-        ]
-    })
-
-    st.dataframe(
-        comparison,
-        hide_index=True,
-        width="stretch"
-    )
-
-    st.divider()
-
-    st.header("Responsible AI and limitations")
-
-    with st.container(border=True):
-
-        st.markdown("""
-        - The initial dataset contains synthetic profiles
-          rather than verified real users.
-
-        - Matching weights are manually defined
-          prototype assumptions.
-
-        - Exact skill matching may not recognize
-          equivalent skills or alternative terminology.
-
-        - Experience is represented by predefined year
-          ranges rather than exact numerical years.
-
-        - Location is stored but is not currently
-          included in the matching score.
-
-        - Collaboration preferences influence ranking
-          but are not mandatory requirements.
-
-        - Recommendations do not guarantee
-          successful collaboration.
-
-        - The application uses local CSV storage
-          without authentication or private accounts.
-
-        - Final collaborator selection remains
-          a human decision.
-        """)
-
 
 # ==========================================
 # 14. FOOTER
