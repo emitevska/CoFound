@@ -9,3 +9,6 @@ venv/
 *.db-journal
 *.db-wal
 *.db-shm
+
+# Unfinished experimental work
+drafts/

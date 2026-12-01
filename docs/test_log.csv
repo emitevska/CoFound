@@ -1,16 +1,38 @@
-Test ID,Feature,Expected Result,Actual Result,Status
-T01,AI Matching - FitTrack,Return three eligible candidates,Three eligible candidates returned,Passed
-T02,AI Matching - MarketPlace,Display no suitable collaborators message,No suitable collaborators message displayed,Passed
-T03,Mandatory filters,Reject ineligible candidates,Zero invalid recommendations,Passed
-T04,Experience display,Display years of experience,Experience ranges displayed correctly,Passed
-T05,Profile creation,Save valid user profile,Test profile created,Passed
-T06,Project creation,Save valid project,Test project created,Passed
-T07,New project matching,Generate recommendations for new project,Recommendations generated,Passed
-T08,Invalid profile,Reject incomplete profile,Validation message displayed,Passed
-T09,Invalid project,Reject incomplete project,Validation message displayed,Passed
-T10,Community search,Find matching user,Test user found,Passed
-T11,Community filtering,Display matching profiles,Matching profiles displayed,Passed
-T12,Project search,Find matching project,Test project found,Passed
-T13,Project filtering,Display projects by category,Matching projects displayed,Passed
-T14,Data persistence,Retain saved data after refresh,Test data retained,Passed
-T15,Dataset restoration,Restore 200 users and 30 projects,200 users and 30 projects confirmed,Passed
+
+Test ID,Feature,Expected Result,Actual Result,Status,Test Type
+T01,AI Matching - FitTrack,Return three eligible candidates,Three eligible candidates returned,Passed,Manual
+T02,AI Matching - MarketPlace,Display no suitable collaborators message,No suitable collaborators message displayed,Passed,Manual
+T03,Mandatory filters,Reject ineligible candidates,Zero invalid recommendations,Passed,Experimental
+T04,Experience display,Display years of experience,Experience ranges displayed correctly,Passed,Manual
+T05,Profile creation,Save valid user profile,Test profile created,Passed,Manual
+T06,Project creation,Save valid project,Test project created,Passed,Manual
+T07,New project matching,Generate recommendations for new project,Recommendations generated,Passed,Manual
+T08,Invalid profile,Reject incomplete profile,Validation message displayed,Passed,Manual
+T09,Invalid project,Reject incomplete project,Validation message displayed,Passed,Manual
+T10,Community search,Find matching user,Test user found,Passed,Manual
+T11,Community filtering,Display matching profiles,Matching profiles displayed,Passed,Manual
+T12,Project search,Find matching project,Test project found,Passed,Manual
+T13,Project filtering,Display projects by category,Matching projects displayed,Passed,Manual
+T14,Data persistence,Retain saved data after refresh,Test data retained,Passed,Manual
+T15,Dataset restoration,Restore 200 users and 30 projects,200 users and 30 projects confirmed,Passed,Manual
+T16,SQLite initialization,Import original synthetic dataset,200 profiles and 30 projects imported,Passed,Manual
+T17,Database persistence,Retain records after application restart,Records retained successfully,Passed,Manual
+T18,Account registration,Create a new user account,New account created successfully,Passed,Manual
+T19,User login,Allow registered user to access application,User logged in successfully,Passed,Manual
+T20,User logout,End current authenticated session,User returned to authentication page,Passed,Manual
+T21,Personal profile creation,Save profile associated with registered account,Personal profile saved successfully,Passed,Manual
+T22,Personal profile editing,Update existing personal profile,Profile information updated,Passed,Manual
+T23,Personal project creation,Save project associated with project owner,Personal project created,Passed,Manual
+T24,Personal project editing,Update personally owned project,Project information updated,Passed,Manual
+T25,Personal project deletion,Delete personally owned project,Project deleted successfully,Passed,Manual
+T26,Unauthorized project update,Prevent another account from updating project,Unauthorized update rejected,Passed,Automated
+T27,Unauthorized project deletion,Prevent another account from deleting project,Unauthorized deletion rejected,Passed,Automated
+T28,Project owner access,Allow owner to access personal project,Owner access confirmed,Passed,Automated
+T29,Account isolation,Exclude other accounts projects from personal project list,Account isolation confirmed,Passed,Automated
+T30,Test project cleanup,Remove temporary authorization test project,Temporary project removed,Passed,Automated
+T31,Overview dashboard,Display platform statistics and featured projects,Dashboard displayed correctly,Passed,Manual
+T32,Database integrated AI matching,Generate recommendations using current database records,FitTrack recommendations generated,Passed,Manual
+T33,Matching score explanations,Display individual matching factors,Score breakdown displayed correctly,Passed,Manual
+T34,Final no-match scenario,Handle projects without eligible collaborators,MarketPlace no-match message displayed,Passed,Manual
+T35,About CoFound,Display platform and matching information,About page displayed correctly,Passed,Manual
+T36,Account data persistence,Retain personal information after logout and login,Personal information retained,Passed,Manual
