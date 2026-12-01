@@ -231,12 +231,55 @@ def load_projects():
 
     finally:
         connection.close()
-# Save a new collaborator profile
-def save_user(profile):
+
+# ==========================================
+# PERSONAL PROFILE MANAGEMENT
+# ==========================================
+
+# Get the profile belonging to an account
+def get_user_profile(account_id):
+
     connection = get_connection()
 
     try:
+
+        profile = connection.execute("""
+            SELECT *
+            FROM user_profiles
+            WHERE account_id = ?
+        """, (account_id,)).fetchone()
+
+        if profile is None:
+            return None
+
+        return dict(profile)
+
+    finally:
+        connection.close()
+
+
+# Create a new personal profile
+def save_user(profile, account_id):
+
+    if account_id is None:
+        raise ValueError("An account is required.")
+
+    connection = get_connection()
+
+    try:
+
         connection.execute("BEGIN IMMEDIATE")
+
+        existing_profile = connection.execute("""
+            SELECT user_id
+            FROM user_profiles
+            WHERE account_id = ?
+        """, (account_id,)).fetchone()
+
+        if existing_profile is not None:
+            raise ValueError(
+                "This account already has a profile."
+            )
 
         last_id = connection.execute("""
             SELECT MAX(CAST(SUBSTR(user_id, 2) AS INTEGER))
@@ -248,6 +291,7 @@ def save_user(profile):
         connection.execute("""
             INSERT INTO user_profiles (
                 user_id,
+                account_id,
                 name,
                 skills,
                 interests,
@@ -258,9 +302,10 @@ def save_user(profile):
                 collaboration_mode,
                 location
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             user_id,
+            account_id,
             profile["name"],
             profile["skills"],
             profile["interests"],
@@ -286,11 +331,64 @@ def save_user(profile):
         connection.close()
 
 
-# Save a new project
-def save_project(project):
+# Update an existing personal profile
+def update_user_profile(account_id, profile):
+
     connection = get_connection()
 
     try:
+
+        result = connection.execute("""
+            UPDATE user_profiles
+            SET
+                name = ?,
+                skills = ?,
+                interests = ?,
+                experience = ?,
+                availability = ?,
+                preferred_role = ?,
+                preferred_project_types = ?,
+                collaboration_mode = ?,
+                location = ?
+            WHERE account_id = ?
+        """, (
+            profile["name"],
+            profile["skills"],
+            profile["interests"],
+            profile["experience"],
+            int(profile["availability"]),
+            profile["preferred_role"],
+            profile["preferred_project_types"],
+            profile["collaboration_mode"],
+            profile["location"],
+            account_id
+        ))
+
+        connection.commit()
+
+        return result.rowcount > 0
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
+
+# ==========================================
+# PERSONAL PROJECT MANAGEMENT
+# ==========================================
+
+# Create a new project
+def save_project(project, owner_id):
+
+    if owner_id is None:
+        raise ValueError("An account is required.")
+
+    connection = get_connection()
+
+    try:
+
         connection.execute("BEGIN IMMEDIATE")
 
         last_id = connection.execute("""
@@ -303,6 +401,7 @@ def save_project(project):
         connection.execute("""
             INSERT INTO projects (
                 project_id,
+                owner_id,
                 title,
                 description,
                 required_skills,
@@ -313,9 +412,10 @@ def save_project(project):
                 collaboration_mode,
                 location
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             project_id,
+            owner_id,
             project["title"],
             project["description"],
             project["required_skills"],
@@ -332,6 +432,101 @@ def save_project(project):
         project["project_id"] = project_id
 
         return project_id
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
+
+
+# Retrieve projects belonging to an account
+def get_my_projects(owner_id):
+
+    connection = get_connection()
+
+    try:
+
+        projects = connection.execute("""
+            SELECT *
+            FROM projects
+            WHERE owner_id = ?
+            ORDER BY project_id
+        """, (owner_id,)).fetchall()
+
+        return [dict(project) for project in projects]
+
+    finally:
+        connection.close()
+
+
+# Update a personal project
+def update_project(project_id, owner_id, project):
+
+    connection = get_connection()
+
+    try:
+
+        result = connection.execute("""
+            UPDATE projects
+            SET
+                title = ?,
+                description = ?,
+                required_skills = ?,
+                category = ?,
+                required_role = ?,
+                required_experience = ?,
+                hours_per_week = ?,
+                collaboration_mode = ?,
+                location = ?
+            WHERE project_id = ?
+            AND owner_id = ?
+        """, (
+            project["title"],
+            project["description"],
+            project["required_skills"],
+            project["category"],
+            project["required_role"],
+            project["required_experience"],
+            int(project["hours_per_week"]),
+            project["collaboration_mode"],
+            project["location"],
+            project_id,
+            owner_id
+        ))
+
+        connection.commit()
+
+        return result.rowcount > 0
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
+
+
+# Delete a personal project
+def delete_project(project_id, owner_id):
+
+    connection = get_connection()
+
+    try:
+
+        result = connection.execute("""
+            DELETE FROM projects
+            WHERE project_id = ?
+            AND owner_id = ?
+        """, (
+            project_id,
+            owner_id
+        ))
+
+        connection.commit()
+
+        return result.rowcount > 0
 
     except Exception:
         connection.rollback()
