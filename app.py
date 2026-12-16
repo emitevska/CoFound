@@ -2188,12 +2188,12 @@ elif page == "AI Matching":
                                     (
                                         "Text similarity",
                                         "text_similarity",
-                                        30
+                                        20
                                     ),
                                     (
                                         "Skill compatibility",
                                         "skill_match",
-                                        25
+                                        50
                                     ),
                                     (
                                         "Interest compatibility",
@@ -2203,17 +2203,17 @@ elif page == "AI Matching":
                                     (
                                         "Availability",
                                         "availability_match",
-                                        10
+                                        0
                                     ),
                                     (
                                         "Role compatibility",
                                         "role_match",
-                                        10
+                                        15
                                     ),
                                     (
                                         "Experience compatibility",
                                         "experience_match",
-                                        10
+                                        0
                                     ),
                                     (
                                         "Collaboration mode",
@@ -2241,7 +2241,8 @@ elif page == "AI Matching":
                                     )
 
                                     st.caption(
-                                        f"Scoring weight: {weight}%"
+                                        f"Scoring weight: {weight}%" if weight
+                                        else "Required for eligibility (0% weight)"
                                     )
 
                                 st.divider()
@@ -2323,7 +2324,7 @@ elif page == "About CoFound":
         (
             "04",
             "Weighted scoring",
-            "Combine seven compatibility factors "
+            "Combine five weighted factors "
             "into a final match score."
         ),
         (
