@@ -1,0 +1,4 @@
+method,precision_at_3,ndcg_at_3,mean_relevance
+Filtered Baseline,0.7778,0.922,1.7778
+Skill-focused AI,0.7778,0.8764,1.7778
+Current AI,0.5556,0.7584,1.5556

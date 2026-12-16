@@ -1,0 +1,4 @@
+Method,Total recommendations,Valid recommendations,Invalid recommendations,Validity (%),Projects covered,Coverage (%)
+Baseline,90,35,55,38.8889,30,100.0
+Skill-focused AI (ungated),90,35,55,38.8889,30,100.0
+Skill-focused AI (filtered),69,69,0,100.0,29,96.6667

@@ -12,11 +12,11 @@ from matching import recommend_collaborators
 BASE_DIR = Path(__file__).resolve().parent
 
 projects = pd.read_csv(BASE_DIR / "data" / "projects.csv")
-labels = pd.read_csv(BASE_DIR / "data" / "evaluation_labels.csv")
+labels = pd.read_csv(BASE_DIR / "experiments" / "eligibility_labels.csv")
 
 K = 3
 
-METHODS = ["Baseline", "Original AI", "Improved AI"]
+METHODS = ["Baseline", "Skill-focused AI (ungated)", "Skill-focused AI (filtered)"]
 
 
 # 2. Evaluation metrics
@@ -93,7 +93,7 @@ for _, project in projects.iterrows():
     )
 
     # Method 2: AI without mandatory filters
-    original_ai_results = recommend_collaborators(
+    ungated_results = recommend_collaborators(
         project_id,
         top_n=K,
         verbose=False,
@@ -101,7 +101,7 @@ for _, project in projects.iterrows():
     )
 
     # Method 3: AI with mandatory filters
-    improved_ai_results = recommend_collaborators(
+    filtered_results = recommend_collaborators(
         project_id,
         top_n=K,
         verbose=False,
@@ -110,8 +110,8 @@ for _, project in projects.iterrows():
 
     methods = [
         ("Baseline", baseline_results),
-        ("Original AI", original_ai_results),
-        ("Improved AI", improved_ai_results)
+        ("Skill-focused AI (ungated)", ungated_results),
+        ("Skill-focused AI (filtered)", filtered_results)
     ]
 
     for method, results in methods:
@@ -266,13 +266,13 @@ print("Results measure rule-based eligibility, not real-world success.")
 
 # 8. Save experiment results
 
-output_file = BASE_DIR / "data" / "comparison_results.csv"
+output_file = BASE_DIR / "experiments" / "eligibility_comparison.csv"
 
 experiments_dir = BASE_DIR / "experiments"
 experiments_dir.mkdir(parents=True, exist_ok=True)
 
-summary_file = experiments_dir / "experiment_summary.csv"
-quality_file = experiments_dir / "recommendation_quality.csv"
+summary_file = experiments_dir / "eligibility_experiment_summary.csv"
+quality_file = experiments_dir / "eligibility_recommendation_quality.csv"
 
 comparison.to_csv(output_file, index=False)
 summary.round(4).to_csv(summary_file)

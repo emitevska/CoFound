@@ -11,9 +11,9 @@ BASE_DIR = Path(__file__).resolve().parent
 
 users = pd.read_csv(BASE_DIR / "data" / "user_profiles.csv")
 projects = pd.read_csv(BASE_DIR / "data" / "projects.csv")
-labels = pd.read_csv(BASE_DIR / "data" / "evaluation_labels.csv")
+labels = pd.read_csv(BASE_DIR / "experiments" / "eligibility_labels.csv")
 
-METHODS = ["Baseline", "Original AI", "Improved AI"]
+METHODS = ["Baseline", "Skill-focused AI (ungated)", "Skill-focused AI (filtered)"]
 
 
 # 2. Identify failed requirements
@@ -49,14 +49,14 @@ for _, project in projects.iterrows():
             verbose=False
         ),
 
-        "Original AI": recommend_collaborators(
+        "Skill-focused AI (ungated)": recommend_collaborators(
             project_id,
             top_n=3,
             verbose=False,
             mandatory_filters=False
         ),
 
-        "Improved AI": recommend_collaborators(
+        "Skill-focused AI (filtered)": recommend_collaborators(
             project_id,
             top_n=3,
             verbose=False,
@@ -178,8 +178,8 @@ print("\nNote: One recommendation may fail multiple requirements.")
 experiments_dir = BASE_DIR / "experiments"
 experiments_dir.mkdir(parents=True, exist_ok=True)
 
-output_file = experiments_dir / "error_analysis.csv"
-summary_file = experiments_dir / "error_summary.csv"
+output_file = experiments_dir / "eligibility_error_analysis.csv"
+summary_file = experiments_dir / "eligibility_error_summary.csv"
 
 errors_df.to_csv(output_file, index=False)
 summary.to_csv(summary_file)

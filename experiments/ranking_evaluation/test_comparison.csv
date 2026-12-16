@@ -1,0 +1,10 @@
+project_id,project,method,precision_at_3,ndcg_at_3,mean_relevance
+P002,SmartStudy,Filtered Baseline,1.0,1.0,2.0
+P002,SmartStudy,Current AI,1.0,1.0,2.0
+P002,SmartStudy,Skill-focused AI,1.0,1.0,2.0
+P023,HabitHero,Filtered Baseline,0.3333333333333333,0.7660098612910087,1.3333333333333333
+P023,HabitHero,Current AI,0.3333333333333333,0.6291344046077069,1.3333333333333333
+P023,HabitHero,Skill-focused AI,0.3333333333333333,0.6291344046077069,1.3333333333333333
+P030,CityExplorer,Filtered Baseline,1.0,1.0,2.0
+P030,CityExplorer,Current AI,0.3333333333333333,0.6461858173485043,1.3333333333333333
+P030,CityExplorer,Skill-focused AI,1.0,1.0,2.0
