@@ -2,6 +2,7 @@ import pandas as pd
 from pathlib import Path
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
+from skill_normalization import normalize_skills, normalized_skill_match
 
 
 # ==========================================
@@ -52,20 +53,14 @@ def normalize_text(value):
 
 def calculate_skill_match(user_skills, required_skills):
     """
-    Calculate the percentage of required skills
-    that a candidate possesses.
+    Calculate skill coverage using normalized skill names
+    and recognized skill aliases.
     """
 
-    user_set = split_items(user_skills)
-    required_set = split_items(required_skills)
-
-    if not required_set:
-        return 0.0
-
-    matching_skills = user_set.intersection(required_set)
-
-    return len(matching_skills) / len(required_set)
-
+    return normalized_skill_match(
+        user_skills,
+        required_skills
+    )
 
 # ==========================================
 # 4. INTEREST MATCHING
@@ -215,10 +210,10 @@ def recommend_collaborators(
     using content-based matching and weighted ranking.
 
     mandatory_filters=True:
-        Improved AI method with mandatory requirements.
+        Skill-focused AI with mandatory requirements.
 
     mandatory_filters=False:
-        Original AI method for comparison.
+        Skill-focused AI without mandatory filters for comparison.
 
     user_data:
         Optional DataFrame containing user profiles.
@@ -241,6 +236,9 @@ def recommend_collaborators(
     active_projects = (
         projects if project_data is None else project_data
     )
+
+    if active_projects.empty:
+        return pd.DataFrame()
 
     selected = active_projects[
         active_projects["project_id"] == project_id
@@ -272,40 +270,60 @@ def recommend_collaborators(
         print("Category:", project["category"])
         print("===================================")
 
-    # ======================================
+        # ======================================
     # 10. PREPARE TEXT FOR TF-IDF
     # ======================================
 
-    project_text = (
-        str(project["description"]) + " " +
-        str(project["required_skills"]) + " " +
-        str(project["category"])
-    )
+    project_text = " ".join([
+        normalize_text(project["description"]),
+        " ".join(sorted(
+            normalize_skills(project["required_skills"])
+        )),
+        normalize_text(project["category"])
+    ])
 
-    user_texts = (
-        active_users["skills"].fillna("").astype(str) + " " +
-        active_users["interests"].fillna("").astype(str) + " " +
-        active_users["preferred_project_types"].fillna("").astype(str)
+    user_texts = active_users.apply(
+        lambda user: " ".join([
+            " ".join(sorted(
+                normalize_skills(user["skills"])
+            )),
+            normalize_text(user["interests"]),
+            normalize_text(user["preferred_project_types"])
+        ]),
+        axis=1
     ).tolist()
 
     all_texts = [project_text] + user_texts
 
-    # ======================================
+       # ======================================
     # 11. TF-IDF VECTORIZATION
     # ======================================
 
-    vectorizer = TfidfVectorizer(stop_words="english")
+    vectorizer = TfidfVectorizer(
+        stop_words="english",
+        ngram_range=(1, 2),
+        sublinear_tf=True
+    )
 
-    tfidf_matrix = vectorizer.fit_transform(all_texts)
+    try:
 
-    # ======================================
-    # 12. COSINE SIMILARITY
-    # ======================================
+        tfidf_matrix = vectorizer.fit_transform(all_texts)
 
-    similarity_scores = cosine_similarity(
-        tfidf_matrix[0:1],
-        tfidf_matrix[1:]
-    ).flatten()
+        # ======================================
+        # 12. COSINE SIMILARITY
+        # ======================================
+
+        similarity_scores = cosine_similarity(
+            tfidf_matrix[0:1],
+            tfidf_matrix[1:]
+        ).flatten()
+
+    except ValueError as error:
+
+        if "empty vocabulary" not in str(error).lower():
+            raise
+
+        similarity_scores = [0.0] * len(active_users)
 
     # ======================================
     # 13. CALCULATE MATCHING SCORES
@@ -363,29 +381,15 @@ def recommend_collaborators(
     # 14. WEIGHTED MATCHING FORMULA
     # ======================================
 
-    # Prototype weights:
-    # 30% text similarity
-    # 25% skill matching
-    # 10% interest matching
-    # 10% availability
-    # 10% role matching
-    # 10% experience matching
-    #  5% collaboration compatibility
-    #
-    # Total = 100%
-    #
-    # These weights are design assumptions.
-    # They must be evaluated against a baseline.
-
+    # Skill-focused AI selected on validation. Hours and experience
+    # remain mandatory gates and contribute no ranking points.
     results["final_score"] = (
-        0.30 * results["text_similarity"] +
-        0.25 * results["skill_match"] +
+        0.20 * results["text_similarity"] +
+        0.50 * results["skill_match"] +
         0.10 * results["interest_match"] +
-        0.10 * results["availability_match"] +
-        0.10 * results["role_match"] +
-        0.10 * results["experience_match"] +
+        0.15 * results["role_match"] +
         0.05 * results["collaboration_match"]
-    )
+    ).clip(0, 1)
 
     # Convert the weighted score to a 0-100 scale.
     # This is not a probability of success.
@@ -404,12 +408,12 @@ def recommend_collaborators(
         # A candidate must possess at least two required skills.
         # If the project requires only one skill, one is sufficient.
 
-        required_skills = split_items(project["required_skills"])
+        required_skills = normalize_skills(project["required_skills"])
 
         minimum_skills = min(2, len(required_skills))
 
         results["matched_skill_count"] = results["skills"].apply(
-            lambda skills: len(split_items(skills) & required_skills)
+        lambda skills: len(normalize_skills(skills) & required_skills)
         )
 
         # Mandatory filter 2: Experience
@@ -458,7 +462,7 @@ def recommend_collaborators(
 
     else:
 
-        # Original AI method, retained for controlled comparison.
+        # Skill-focused AI without mandatory filters, retained for controlled comparison.
         # Candidates need matching skills or positive text similarity.
 
         results = results[

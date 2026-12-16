@@ -87,7 +87,7 @@ for _, project in projects.iterrows():
 
 evaluation = pd.DataFrame(evaluation_rows)
 
-output_file = BASE_DIR / "data" / "evaluation_labels.csv"
+output_file = BASE_DIR / "experiments" / "eligibility_labels.csv"
 evaluation.to_csv(output_file, index=False)
 
 

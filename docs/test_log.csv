@@ -1,4 +1,3 @@
-
 Test ID,Feature,Expected Result,Actual Result,Status,Test Type
 T01,AI Matching - FitTrack,Return three eligible candidates,Three eligible candidates returned,Passed,Manual
 T02,AI Matching - MarketPlace,Display no suitable collaborators message,No suitable collaborators message displayed,Passed,Manual
@@ -36,3 +35,59 @@ T33,Matching score explanations,Display individual matching factors,Score breakd
 T34,Final no-match scenario,Handle projects without eligible collaborators,MarketPlace no-match message displayed,Passed,Manual
 T35,About CoFound,Display platform and matching information,About page displayed correctly,Passed,Manual
 T36,Account data persistence,Retain personal information after logout and login,Personal information retained,Passed,Manual
+T37,Skill normalization,Resolve six aliases and deduplicate,Aliases and missing inputs passed. Java and React variants remained distinct,Passed,Automated 2026-12-16
+T38,Matching edge cases,Handle missing data and empty vocabulary,Unknown ID and empty frames returned no results. Empty vocabulary gave zero similarity,Passed,Automated 2026-12-16
+T39,Eligibility,Apply skills and experience and hours independently,One and two eligible candidates returned in controlled fixtures,Passed,Automated 2026-12-16
+T40,Ranking,Match formula and deterministic order,Scores bounded across 30 projects and tied IDs ordered ascending,Passed,Automated 2026-12-16
+T41,Pool parity,Compare all AI and filtered baseline sets,30 of 30 identical,Passed,Automated 2026-12-16
+T42,Synthetic examples,Return up to three eligible profiles,FitTrack 3 / SmartStudy 3 / MarketPlace 0,Passed,Automated 2026-12-16
+T43,SQLite read-only,Rank live projects,201 profiles and 31 projects processed,Passed,Automated 2026-12-16
+T44,Graded ranking,Reproduce archived intended methods,27 validation and 25 test grades. Rankings and metrics reproduced,Passed,Automated 2026-12-16
+T45,Eligibility experiment,Check rule violations,69 filtered recommendations and 0 invalid across 29 covered projects,Passed,Automated 2026-12-16
+T46,Authentication,Exercise startup and account lifecycle,Registration and login worked. Duplicate and invalid login rejected. Logout and login worked,Passed,Automated 2026-12-16
+T47,Profile forms,Create and edit profile,Edited name persisted after login and second account had no profile,Passed,Automated 2026-12-16
+T48,Navigation and search,Browse pages and narrow results,Community role and project category filters excluded searched results. All seven pages opened,Passed,Automated 2026-12-16
+T49,Project forms,Publish edit and delete,Edit persisted after login. Last project deletion confirmed in SQLite,Passed,Automated 2026-12-16
+T50,Ownership,Run test_ownership.py in isolation,Unauthorized changes blocked. Owner access and isolation and cleanup passed,Passed,Automated 2026-12-16
+T51,Matching UI,Check existing and new projects,Three skill weight captions on FitTrack and new project. MarketPlace empty state shown,Passed,Automated 2026-12-16
+T52,Application startup,Open application without errors,Application opened successfully,Passed,Manual 2026-12-16
+T53,Invalid email registration,Reject invalid email,Invalid email rejected - 01_invalid_email.png,Passed,Manual 2026-12-16
+T54,Short password validation,Reject password shorter than eight characters,Short password rejected - 02_short_password.png,Passed,Manual 2026-12-16
+T55,Password mismatch,Reject different confirmation password,Password mismatch rejected - 03_password_mismatch.png,Passed,Manual 2026-12-16
+T56,Valid registration,Create new account,Account created - 04_registration_success.png,Passed,Manual 2026-12-16
+T57,Duplicate registration,Reject existing email,Duplicate registration rejected - 05_duplicate_registration.png,Passed,Manual 2026-12-16
+T58,Invalid login,Reject incorrect credentials,Login rejected - 06_invalid_login.png,Passed,Manual 2026-12-16
+T59,Successful login,Allow valid account access,Login successful - 07_successful_login.png,Passed,Manual 2026-12-16
+T60,Overview dashboard,Display statistics and navigation,Dashboard worked correctly,Passed,Manual 2026-12-16
+T61,Empty profile validation,Reject incomplete profile,Validation displayed - 08_invalid_profile.png,Passed,Manual 2026-12-16
+T62,Profile creation,Save valid personal profile,Profile saved - 09_profile_creation_success.png,Passed,Manual 2026-12-16
+T63,Profile editing and custom skills,Update profile and additional skills,Profile updated - 10_profile_update_success.png,Passed,Manual 2026-12-16
+T64,Profile navigation persistence,Preserve profile between pages,Profile information retained,Passed,Manual 2026-12-16
+T65,Community name search,Find newly created collaborator,Correct profile found - 11_community_name_search.png,Passed,Manual 2026-12-16
+T66,Community skill search,Find collaborators by skill,Matching profiles displayed - 12_community_skill_search.png,Passed,Manual 2026-12-16
+T67,Community filters,Apply role and experience filters,Matching profiles displayed - 13_community_filters.png,Passed,Manual 2026-12-16
+T68,Combined community filters,Combine search and multiple filters,Test advanced without explicit result confirmation - 14_community_combined_filters.png,Unverified,Manual 2026-12-16
+T69,Community no results,Handle nonexistent collaborator search,Empty state displayed,Passed,Manual 2026-12-16
+T70,Community pagination,Navigate between result pages,Pagination worked correctly,Passed,Manual 2026-12-16
+T71,Project search,Find FitTrack project,Correct project displayed - 16_project_search.png,Passed,Manual 2026-12-16
+T72,Project category filter,Display projects in selected category,Category filter worked - 17_project_category_filter.png,Passed,Manual 2026-12-16
+T73,Empty project validation,Reject incomplete project,Validation displayed - 18_invalid_project.png,Passed,Manual 2026-12-16
+T74,Project creation,Save valid project,Smart Health Assistant created - 19_project_creation_success.png,Passed,Manual 2026-12-16
+T75,New project AI matching,Generate recommendations for new project,Recommendations generated,Passed,Manual 2026-12-16
+T76,My Projects,Display personally owned projects,Owned project displayed - 21_my_projects.png,Passed,Manual 2026-12-16
+T77,Project editing,Save updated project information,Project updated - 22_project_update_success.png,Passed,Manual 2026-12-16
+T78,Deletion confirmation,Prevent accidental deletion,Confirmation withdrawn and project retained - 23_project_delete_confirmation.png,Passed,Manual 2026-12-16
+T79,Project deletion,Delete confirmed owned project,Project deleted - 24_project_deletion_success.png,Passed,Manual 2026-12-16
+T80,Navigation after last project deletion,Continue navigation without errors,Overview and My Projects remained accessible,Passed,Manual 2026-12-16
+T81,FitTrack AI ranking,Return three ranked eligible collaborators,U142 75.2% / U156 69.7% / U128 68.5% - 25_fittrack_ai_recommendations.png,Passed,Manual 2026-12-16
+T82,AI score explanation,Display all matching factors and weights,Visible criteria verified but complete breakdown not independently reviewed - 26_ai_matching_score_breakdown.png,Partially verified,Manual 2026-12-16
+T83,SmartStudy AI ranking,Return three ranked eligible collaborators,Expected results confirmed by tester - 27_smartstudy_ai_recommendations.png,Passed,Manual 2026-12-16
+T84,AI no-match scenario,Return no ineligible recommendations,MarketPlace empty state displayed - 28_ai_no_eligible_collaborators.png,Passed,Manual 2026-12-16
+T85,Fewer than three recommendations,Return only eligible collaborators,ShopEase returned two candidates - 29_ai_fewer_than_three.png,Passed,Manual 2026-12-16
+T86,Mandatory eligibility requirements,Verify skills and experience and availability,Requirements confirmed - 30_ai_mandatory_requirements.png,Passed,Manual 2026-12-16
+T87,Skill alias recognition,Treat ML as Machine Learning,Browser workflow exercised but alias equivalence verified by automated test T37,Partially verified,Manual 2026-12-16
+T88,Session persistence,Preserve saved data after logout and login,Profile retained and deleted project remained absent,Passed,Manual 2026-12-16
+T89,Account isolation,Separate personal data between accounts,Second account displayed empty personal data - 31_account_isolation.png,Passed,Manual 2026-12-16
+T90,Database restart persistence,Preserve data after application restart,Profile retained and deleted project remained absent,Passed,Manual 2026-12-16
+T91,About CoFound,Explain methodology and eligibility and limitations,Visible methodology and eligibility verified - 32_about_cofound.png,Partially verified,Manual 2026-12-16
+T92,Responsive layout,Display readable recommendation cards,Narrow window caused score overflow and text wrapping. Full desktop layout reported correct,Known limitation,Manual 2026-12-16

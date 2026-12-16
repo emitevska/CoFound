@@ -1,0 +1,4 @@
+method,Precision@3,Recall@3,MRR,NDCG@3
+Baseline,0.3889,0.3434,0.5,0.4498
+Original AI,0.5333,0.5025,0.7167,0.6573
+Improved AI,0.7667,0.688,0.9667,1.0
