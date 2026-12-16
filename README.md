@@ -155,7 +155,13 @@ The local database is excluded from version control to avoid uploading account i
 
 CoFound uses a content-based recommendation approach that combines textual similarity with structured profile and project information.
 
+### Skill normalization
+
+`skill_normalization.py` trims and lowercases skills, collapses whitespace, removes duplicates and treats missing entries as empty. JS, TS, ML, ReactJS, K8s and Postgres map to JavaScript, TypeScript, Machine Learning, React, Kubernetes and PostgreSQL. Java remains distinct from JavaScript, as does React from React Native. Skill coverage is the fraction of distinct required skills matched.
+
 ### TF-IDF
+
+The vectorizer fits each project description, category and normalized skills together with candidate skills, interests and preferred project types. It uses unigrams and bigrams, sublinear term frequency and English stop words. An empty vocabulary yields zero text similarity.
 
 Term Frequency–Inverse Document Frequency converts project descriptions, required skills, and user profile information into numerical vectors.
 
@@ -169,16 +175,16 @@ A higher similarity value indicates a stronger textual relationship between the 
 
 ### Weighted Matching
 
-The final compatibility score combines seven matching factors.
+Skill-focused AI displays seven factors. Five contribute points. Experience and availability are mandatory checks.
 
 | Matching Factor | Weight |
 |---|---:|
-| Text similarity | 30% |
-| Skill matching | 25% |
+| Text similarity | 20% |
+| Skill matching | 50% |
 | Interest matching | 10% |
-| Availability matching | 10% |
-| Role matching | 10% |
-| Experience matching | 10% |
+| Availability matching | 0% |
+| Role matching | 15% |
+| Experience matching | 0% |
 | Collaboration preference | 5% |
 | **Total** | **100%** |
 
@@ -186,12 +192,12 @@ The final score is calculated as:
 
 ```text
 Final Score = 100 * (
-    0.30 * Text Similarity
-  + 0.25 * Skill Match
+    0.20 * Text Similarity
+  + 0.50 * Skill Match
   + 0.10 * Interest Match
-  + 0.10 * Availability Match
-  + 0.10 * Role Match
-  + 0.10 * Experience Match
+  + 0.00 * Availability Match
+  + 0.15 * Role Match
+  + 0.00 * Experience Match
   + 0.05 * Collaboration Match
 )
 ```
@@ -208,7 +214,7 @@ Before a candidate can be recommended, they must:
 2. Meet the minimum experience requirement.
 3. Have sufficient weekly availability.
 
-Eligible candidates are ranked according to their final compatibility scores.
+Projects with no required skills or invalid weekly hours return no matches. Eligible candidates are sorted by descending score with ascending user ID breaking ties.
 
 The system returns up to three recommendations. If no eligible candidates are available, an appropriate message is displayed instead of recommending unsuitable candidates.
 
@@ -276,6 +282,35 @@ The application uses SQLite for live data storage. Therefore, the number of prof
 Experimental evaluation continues to use the fixed original dataset of 200 profiles and 30 projects to maintain consistent comparison conditions.
 
 ## Experimental Evaluation
+
+### Graded top-three ranking
+
+The [ranking files](experiments/ranking_evaluation/) contain all eligible pairs for three validation projects (FitTrack, DesignHub and ChatAssist, 27 assessments) and three separate test projects (SmartStudy, HabitHero and CityExplorer, 25 assessments). ChatGPT assisted all 52 grades and reasons. No independent human validation was performed.
+
+The filtered baseline ranks by normalized skill coverage under the same three eligibility checks. Both pools matched across 30 synthetic projects. Each project contributes equally. Precision@3 counts grade 2 hits divided by three. NDCG@3 discounts gains of 0, 1 and 3 for grades 0, 1 and 2 by log2(rank + 1), then divides by the ideal discounted gain among assessed candidates. Mean relevance averages the returned grades.
+
+| Split | Method | Precision@3 | NDCG@3 | Mean relevance |
+|---|---|---:|---:|---:|
+| Validation | Filtered Baseline | 0.7778 | 1.0000 | 1.7778 |
+| Validation | Skill-focused AI | 0.7778 | 1.0000 | 1.7778 |
+| Validation | Balanced AI | 0.6667 | 0.9342 | 1.6667 |
+| Validation | Text-focused AI | 0.4444 | 0.8299 | 1.4444 |
+| Validation | Current AI | 0.4444 | 0.8163 | 1.4444 |
+| Test | Filtered Baseline | 0.7778 | 0.9220 | 1.7778 |
+| Test | Skill-focused AI | 0.7778 | 0.8764 | 1.7778 |
+| Test | Current AI | 0.5556 | 0.7584 | 1.5556 |
+
+Current AI names the frozen pre-selection weights in `evaluate_ranking_weights.py`. Skill-focused AI had the highest validation NDCG among AI configurations and was selected before test review. An initial test run accidentally included Balanced and Text-focused AI. The three `archive_test_*.csv` files preserve that run alongside validation backups. The extra results did not inform selection. The corrected test limits comparison to the three intended methods.
+
+Using unrounded scores, Skill-focused AI improved test NDCG by 15.55% relative to Current AI. The filtered baseline scored 0.0456 higher than Skill-focused AI. Six synthetic projects with AI-assisted grades provide exploratory evidence only.
+
+### Rule-based eligibility
+
+The current `experiments/eligibility_*.csv` run compares simple overlap, ungated Skill-focused AI and filtered Skill-focused AI. They returned 55, 55 and 0 invalid recommendations respectively. The original label generator uses lowercase literal skills, so aliases in future datasets could disagree with normalized matching. These checks measure compliance with rules and cannot establish real-world suitability.
+
+### Historical results
+
+The following tables and Error Analysis preserve the earlier experiment. Original AI and Improved AI refer only to that historical implementation. See also [the pre-improvement files](experiments/before_improvements/).
 
 Three recommendation methods were compared using the same dataset and evaluation criteria.
 
@@ -361,11 +396,9 @@ CoFound/
 │
 ├── .streamlit/
 │   └── config.toml
-│
 ├── assets/
 │   ├── logo.svg
 │   └── styles.css
-│
 ├── data/
 │   ├── original/
 │   ├── version_1/
@@ -373,34 +406,36 @@ CoFound/
 │   ├── projects.csv
 │   ├── evaluation_labels.csv
 │   └── comparison_results.csv
-│
 ├── docs/
 │   └── test_log.csv
-│
 ├── evidence/
-│   └── Development screenshots
-│
+│   ├── Development screenshots
+│   └── final_testing/
 ├── experiments/
-│   ├── experiment_summary.csv
-│   ├── recommendation_quality.csv
-│   ├── error_analysis.csv
-│   ├── error_summary.csv
-│   └── week9_experiment.md
-│
+│   ├── before_improvements/
+│   ├── ranking_evaluation/
+│   ├── Eligibility evaluation results
+│   ├── Historical evaluation results
+│   └── Evaluation preparation scripts
 ├── app.py
 ├── auth.py
 ├── database.py
 ├── matching.py
 ├── baseline.py
+├── skill_normalization.py
 ├── generate_dataset.py
 ├── create_evaluation.py
 ├── compare_methods.py
+├── evaluate_ranking_weights.py
 ├── error_analysis.py
 ├── test_ownership.py
+├── verify_cofound.py
 ├── requirements.txt
 ├── .gitignore
 └── README.md
 ```
+
+The tree shows the original layout. Additional root files include `skill_normalization.py`, `evaluate_ranking_weights.py` and `verify_cofound.py`. The experiments directory also holds preparation and assessment scripts, `before_improvements/`, `ranking_evaluation/` and the separate eligibility outputs.
 
 ### Main Application Files
 
@@ -416,14 +451,29 @@ CoFound/
 | compare_methods.py | Recommendation method comparison |
 | error_analysis.py | Analysis of invalid recommendations |
 | test_ownership.py | Database-level project ownership tests |
+| skill_normalization.py | Skill normalization and alias recognition |
+| evaluate_ranking_weights.py | Validation and test evaluation of ranking configurations |
+| verify_cofound.py | Automated functional and algorithm verification |
 
 ## Installation and Execution
 
 ### Prerequisites
 
-- Python
+- Python 3.14.5 (tested version)
+- Python package manager (pip)
 - Git
 - A modern web browser
+
+### Tested Dependency Versions
+
+| Library | Version |
+|---|---|
+| Pandas | 3.0.3 |
+| NumPy | 2.4.6 |
+| Scikit-learn | 1.9.0 |
+| Streamlit | 1.58.0 |
+
+The direct dependencies are pinned in `requirements.txt` to improve reproducibility.
 
 ### Step 1 — Clone the Repository
 
@@ -479,58 +529,73 @@ py matching.py
 ### Reproduce the Experimental Evaluation
 
 ```powershell
+py evaluate_ranking_weights.py --split validation
+py evaluate_ranking_weights.py --split test
 py create_evaluation.py
 py compare_methods.py
 py error_analysis.py
 ```
 
-These scripts regenerate the evaluation labels, comparison results, and error analysis using the original CSV dataset.
+Run from the repository root. The first two commands read the supplied grades and refresh the split comparison, rankings and summary. The last three generate separate eligibility files. Back up any new results you want to retain before rerunning. Historical paths stay unchanged.
+
+For provenance only, `py -m experiments.prepare_ranking_evaluation` prepares missing templates. The original grade entry scripts are available as `py -m experiments.save_validation_assessments` and `py -m experiments.save_test_assessments`. They reject populated grades. Reproduction needs neither preparation nor grade entry.
 
 ### Run Ownership Tests
 
 ```powershell
-py test_ownership.py
+py verify_cofound.py
 ```
 
-The ownership test requires at least two registered test accounts in the local database. It creates and removes a temporary project during testing.
+The suite runs `test_ownership.py` inside a temporary seeded database with two disposable accounts. Running the ownership script directly writes to the configured database. The suite also exercises Streamlit AppTest and reads live matching inputs in SQLite read-only mode when the database exists.
 
 On systems where the `py` launcher is unavailable, use `python` instead.
 
 ## Testing and Validation
 
-Functional testing was performed throughout development.
+Functional, automated, and experimental testing was performed throughout project development.
 
-The final application was tested through the following user workflows:
+Final manual browser testing was conducted on December 16, 2026, covering authentication, profile management, community search and filtering, project management, AI recommendations, account isolation, and database persistence.
 
-| Test | Reported Result |
-|---|---|
-| Login and dashboard access | Passed |
-| Personal profile viewing and editing | Passed |
-| Community search and filtering | Passed |
-| Project search and filtering | Passed |
-| Personal project viewing and editing | Passed |
-| FitTrack recommendation generation | Passed |
-| MarketPlace no-match handling | Passed |
-| About page display | Passed |
-| Logout, login, and data persistence | Passed |
+### Final Testing Summary
 
-Additional database-level authorization tests produced the following results:
+| Status | Number of Records |
+|---|---:|
+| Passed | 87 |
+| Partially verified | 3 |
+| Unverified | 1 |
+| Known limitation | 1 |
+| **Total** | **92** |
 
-| Authorization Test | Result |
-|---|---|
-| Unauthorized project update | Passed |
-| Unauthorized project deletion | Passed |
-| Project owner access | Passed |
-| Account isolation | Passed |
-| Temporary test project cleanup | Passed |
+The test log contains 51 earlier development and automated test records and 41 additional final browser testing records.
 
-These results reflect local prototype testing rather than comprehensive production security or performance testing.
+### Automated Verification
 
-Earlier development tests are documented in [`docs/test_log.csv`](docs/test_log.csv).
+The `verify_cofound.py` suite verifies skill normalization, matching edge cases, mandatory eligibility filters, deterministic ranking, authentication, profile management, project management, account isolation, and recommendation generation.
+
+Database-level ownership tests also confirm that unauthorized project updates and deletions are rejected.
+
+### Final Browser Testing
+
+The main application workflows were successfully exercised in the browser. Remaining verification gaps concern the complete matching score breakdown, browser-level skill alias recognition, combined community filters, and the complete About CoFound content.
+
+A minor responsiveness limitation was observed when the application was displayed in a narrow browser window. The full desktop layout was reported to display correctly.
+
+### Testing Evidence
+
+- [Complete test log](docs/test_log.csv)
+- [Final browser testing screenshots](evidence/final_testing/)
+- [Automated verification script](verify_cofound.py)
+- [Ownership tests](test_ownership.py)
+
+The final testing evidence includes 30 screenshots demonstrating successful operations, input validation, AI recommendations, and account isolation.
+
+These results reflect local academic prototype testing rather than comprehensive production security, usability, or performance testing.
 
 ## Application Preview
 
-Development screenshots and recommendation examples are available in the [`evidence`](evidence/) folder.
+Development screenshots and recommendation examples are available in the [`evidence/`](evidence/) folder.
+
+The [`evidence/final_testing/`](evidence/final_testing/) folder contains 30 screenshots collected during final browser testing.
 
 The application contains the following main pages:
 
@@ -546,7 +611,7 @@ The application contains the following main pages:
 ## Limitations
 
 - The dataset contains synthetic rather than real-world profiles.
-- Evaluation labels are based on predefined eligibility rules.
+- Eligibility labels use predefined rules. Graded ranking uses AI-assisted judgments.
 - Independent human validation of recommendation quality has not been completed.
 - Matching weights are manually selected.
 - Skill matching relies on exact normalized skill names.
@@ -556,12 +621,17 @@ The application contains the following main pages:
 - The application is designed as a local academic prototype.
 - Authentication does not currently include email verification, password recovery, or login rate limiting.
 - Large-scale performance and production security testing have not been conducted.
+- Some interface elements may display incorrectly in narrow browser windows.
+- Three test records remain partially verified, and one remains unverified.
+- Rule-based evaluation labels may not recognize all skill aliases supported by the matching algorithm.
 
 ## Ethical Considerations
 
 CoFound is designed to support human decision-making rather than automatically select collaborators.
 
 Matching scores and individual matching factors are displayed to help users understand the recommendations.
+
+Community profiles are visible to other signed-in users. Avoid entering sensitive information or sharing the SQLite file. Review recommendations with the people involved and confirm availability before deciding.
 
 Synthetic data is used during development and evaluation to reduce privacy risks.
 
@@ -586,10 +656,6 @@ Potential future improvements include:
 ## AI Usage Disclosure
 
 ChatGPT was used during project development for brainstorming, technical guidance, synthetic data generation, code suggestions and generation, debugging, interface development, evaluation planning, and documentation assistance.
-
-The project involved substantial AI-assisted development. The student was responsible for the project idea, development decisions, integrating the components, running the application, executing experiments, testing functionality, and managing the GitHub repository.
-
-The reported experimental results were generated by executing the implemented evaluation scripts. The limitations of the synthetic dataset and rule-based evaluation methodology are explicitly acknowledged.
 
 ## Project Status
 
